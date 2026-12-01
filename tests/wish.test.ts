@@ -1,60 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import vm from 'node:vm';
-
-function loadWishCore() {
-  const htmlPath = path.resolve(process.cwd(), 'index.html');
-  const html = fs.readFileSync(htmlPath, 'utf8');
-  const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(scriptMatch, 'Expected inline <script> inside index.html');
-
-  const sandbox: Record<string, unknown> = {
-    globalThis: {},
-    TextEncoder,
-    TextDecoder,
-    URLSearchParams,
-    btoa,
-    atob,
-    Math,
-    Number,
-    String,
-    JSON,
-    Object,
-  };
-  sandbox.globalThis = sandbox;
-
-  vm.runInNewContext(scriptMatch[1], sandbox);
-  return sandbox.WishCore as {
-    THEMES: Record<string, unknown>;
-    getTheme: (id: string) => { id: string; label: string; accent: string };
-    clampAge: (raw: unknown) => number | null;
-    getBalloonRenderCount: (age: number) => number;
-    getOrdinal: (n: number) => string;
-    encodeWishPayload: (payload: Record<string, unknown>) => string;
-    decodeWishPayload: (encoded: string) => Record<string, unknown> | null;
-    extractWishFromUrl: (search: string, hash: string) => Record<string, unknown> | null;
-    stepSpring: (spring: { current: number; velocity: number }, target: number, stiffness: number, damping: number) => {
-      current: number;
-      velocity: number;
-    };
-    computePullTension: (rawDelta: number) => number;
-    getCandleDarkness: (remainingLit: number, totalCandles?: number) => number;
-    STAGE_MUSIC_LEVELS: Record<string, number>;
-    getStageMusicGain: (stage: string) => number;
-    midiToFreq: (midi: number) => number;
-    PIANO_LOOP_BEATS: number;
-    PIANO_SEQUENCE: Array<{ beat: number; midi: number; dur: number; vel: number }>;
-    getFireworkPalette: (themeId: string) => string[];
-    createFireworkBurstSpecs: (
-      style: string,
-      count?: number
-    ) => Array<{ angle: number; speed: number; drag: number; gravity: number; maxLife: number; size: number; twinkle: boolean }>;
-  };
-}
-
-const WishCore = loadWishCore();
+import { WishCore, DEFAULT_SECRET_GIFT } from '../src/core/wishCore.ts';
 
 test('clampAge enforces 1..99 integer range', () => {
   assert.equal(WishCore.clampAge(0), null);
@@ -85,26 +31,65 @@ test('getOrdinal handles teens and standard suffixes accurately', () => {
   assert.equal(WishCore.getOrdinal(23), '23rd');
 });
 
-test('URL payload round-trip preserves Unicode, theme, and trims safely', () => {
-  const original = {
+test('URL payload round-trip preserves Unicode, Studio presets, and backward compatibility with 5-field links', () => {
+  const fullPayload = {
     name: 'Zoë-Mía ✨',
     age: 29,
-    theme: 'emerald',
+    theme: 'emerald' as const,
     msg: 'Wishing you joy & wonder! 🎂',
     from: 'Léo',
+    world: 'sanctuary' as const,
+    sound: 'synthwave' as const,
+    intensity: 'overdrive' as const,
+    gift: 'cloud-puppy' as const,
+    secret: 'Weekend trip to Kyoto!',
+    games: false,
   };
-  const encoded = WishCore.encodeWishPayload(original);
+  const encoded = WishCore.encodeWishPayload(fullPayload);
   assert.ok(!encoded.includes('=') && !encoded.includes('+') && !encoded.includes('/'));
 
   const fromSearch = WishCore.extractWishFromUrl(`?w=${encoded}`, '');
   assert.ok(fromSearch);
-  assert.deepEqual({ ...fromSearch }, original);
+  assert.deepEqual({ ...fromSearch }, fullPayload);
 
   const fromHash = WishCore.extractWishFromUrl('', `#w=${encoded}`);
   assert.ok(fromHash);
-  assert.deepEqual({ ...fromHash }, original);
+  assert.deepEqual({ ...fromHash }, fullPayload);
+
+  // Backward compatibility: older 5-field payload gets Studio defaults cleanly
+  const legacyEncoded = WishCore.encodeWishPayload({
+    name: 'Sam',
+    age: 30,
+    theme: 'amber',
+    msg: 'Cheers!',
+    from: 'Maya',
+  });
+  const legacyDecoded = WishCore.extractWishFromUrl(`?w=${legacyEncoded}`, '');
+  assert.ok(legacyDecoded);
+  assert.equal(legacyDecoded.world, 'observatory');
+  assert.equal(legacyDecoded.sound, 'piano');
+  assert.equal(legacyDecoded.intensity, 'festive');
+  assert.equal(legacyDecoded.gift, 'mochi-bunny');
+  assert.equal(legacyDecoded.secret, DEFAULT_SECRET_GIFT);
+  assert.equal(legacyDecoded.games, true);
 
   assert.equal(WishCore.extractWishFromUrl('', '#invalid-payload'), null);
+});
+
+test('getNextStage respects mini-games toggle for both classic and wild party flows', () => {
+  assert.equal(WishCore.getNextStage('STAGE_0_CREATOR', true), 'STAGE_1_BALLOONS');
+  assert.equal(WishCore.getNextStage('STAGE_1_BALLOONS', true), 'MINIGAME_PINATA');
+  assert.equal(WishCore.getNextStage('MINIGAME_PINATA', true), 'STAGE_2_CAKE');
+  assert.equal(WishCore.getNextStage('STAGE_3_PULLCORD', true), 'MINIGAME_LANTERNS');
+  assert.equal(WishCore.getNextStage('MINIGAME_LANTERNS', true), 'STAGE_4_GIFT');
+  assert.equal(WishCore.getNextStage('STAGE_4_GIFT', true), 'STAGE_4B_PLUSH');
+  assert.equal(WishCore.getNextStage('STAGE_4B_PLUSH', true), 'STAGE_5_CARD');
+
+  // Classic flow skips interlude mini-games while still unboxing the plush gift
+  assert.equal(WishCore.getNextStage('STAGE_1_BALLOONS', false), 'STAGE_2_CAKE');
+  assert.equal(WishCore.getNextStage('STAGE_3_PULLCORD', false), 'STAGE_4_GIFT');
+  assert.equal(WishCore.getNextStage('STAGE_4_GIFT', false), 'STAGE_4B_PLUSH');
+  assert.equal(WishCore.getNextStage('STAGE_4B_PLUSH', false), 'STAGE_5_CARD');
 });
 
 test('stepSpring converges smoothly toward target with damped harmonic oscillation', () => {
@@ -123,25 +108,49 @@ test('computePullTension applies realistic resistance for downward pulls', () =>
   assert.ok(heavy > light && heavy < 240);
 });
 
-test('midiToFreq and ambient piano loop sequence are valid and ordered', () => {
+test('midiToFreq and all soundtrack sequences are valid and beat-ordered', () => {
   assert.equal(Math.round(WishCore.midiToFreq(69)), 440);
   assert.ok(Math.abs(WishCore.midiToFreq(60) - 261.6255) < 0.01);
-  assert.ok(WishCore.PIANO_SEQUENCE.length >= 20);
-  let prevBeat = -1;
-  for (const note of WishCore.PIANO_SEQUENCE) {
-    assert.ok(note.beat >= prevBeat && note.beat < WishCore.PIANO_LOOP_BEATS);
-    assert.ok(note.dur > 0 && note.vel > 0 && note.vel <= 1);
-    prevBeat = note.beat;
+
+  for (const seq of [
+    WishCore.MUSIC_BOX_SEQUENCE,
+    WishCore.PIANO_SEQUENCE,
+    WishCore.SYNTHWAVE_SEQUENCE,
+    WishCore.ORCHESTRAL_SEQUENCE,
+  ]) {
+    assert.ok(seq.length >= 16);
+    let prevBeat = -1;
+    for (const note of seq) {
+      assert.ok(note.beat >= prevBeat && note.beat < WishCore.PIANO_LOOP_BEATS);
+      assert.ok(note.dur > 0 && note.vel > 0 && note.vel <= 1);
+      prevBeat = note.beat;
+    }
   }
+});
+
+test('cute default presets and classic worlds/themes/sounds/gifts resolve cleanly', () => {
+  assert.equal(WishCore.getWorld('cloudland').isLight, true);
+  assert.equal(WishCore.getWorld('observatory').isLight, false);
+  assert.equal(WishCore.getWorld('unknown-world').id, 'cloudland');
+  assert.equal(WishCore.getTheme('unknown-theme').id, 'cotton-candy');
+  assert.equal(WishCore.getSoundSpec('unknown-sound').id, 'music-box');
+  assert.equal(WishCore.getGift('unknown-gift').id, 'mochi-bunny');
+  assert.equal(WishCore.getGift('pudding-bear').shortLabel, 'Pudding Bear');
+  assert.equal(WishCore.getGift('berry-kitty').treatName, 'Matcha Boba');
+  assert.ok(WishCore.THEMES['cotton-candy'].balloons.length >= 4);
+  assert.ok(WishCore.THEMES['lavender-mint'].balloons.length >= 4);
 });
 
 test('getStageMusicGain returns gentle bounded levels for all stages', () => {
   const stages = [
     'STAGE_0_CREATOR',
     'STAGE_1_BALLOONS',
+    'MINIGAME_PINATA',
     'STAGE_2_CAKE',
     'STAGE_3_PULLCORD',
+    'MINIGAME_LANTERNS',
     'STAGE_4_GIFT',
+    'STAGE_4B_PLUSH',
     'STAGE_5_CARD',
   ];
   for (const s of stages) {
@@ -155,15 +164,42 @@ test('getStageMusicGain returns gentle bounded levels for all stages', () => {
 test('firework burst specs and theme palettes generate valid full-circle distributions', () => {
   const palette = WishCore.getFireworkPalette('sapphire');
   assert.equal(palette.length, 5);
-  assert.equal(palette[1], '#3B82F6');
+  assert.equal(palette[1], WishCore.THEMES.sapphire.accent);
 
-  for (const style of ['chrysanthemum', 'willow', 'ring']) {
+  for (const style of ['chrysanthemum', 'willow', 'ring', 'heart', 'peony']) {
     const specs = WishCore.createFireworkBurstSpecs(style, 60);
     assert.equal(specs.length, 60);
     for (const s of specs) {
       assert.ok(s.speed > 0 && s.drag > 0.9 && s.drag < 1 && s.gravity > 0 && s.maxLife > 0);
     }
   }
+});
+
+test('getStageBgTrack provides distinct cross-fading tracks from balloons through card reveal', () => {
+  const progression = [
+    'STAGE_0_CREATOR',
+    'STAGE_1_BALLOONS',
+    'MINIGAME_PINATA',
+    'STAGE_2_CAKE',
+    'STAGE_3_PULLCORD',
+    'MINIGAME_LANTERNS',
+    'STAGE_4_GIFT',
+    'STAGE_4B_PLUSH',
+    'STAGE_5_CARD',
+  ] as const;
+
+  const seenIds = new Set<string>();
+  for (const s of progression) {
+    const track = WishCore.getStageBgTrack(s);
+    assert.ok(track.chordMidi.length >= 3);
+    assert.ok(track.motifMidi.length >= 3);
+    assert.ok(track.tempoBpm >= 50 && track.tempoBpm <= 140);
+    assert.ok(track.bgGain > 0 && track.bgGain <= 0.35);
+    assert.ok(track.crossfadeSec >= 1.0 && track.crossfadeSec <= 2.0);
+    seenIds.add(track.id);
+  }
+  assert.equal(seenIds.size, progression.length);
+  assert.equal(WishCore.getStageBgTrack('UNKNOWN').id, 'breeze');
 });
 
 test('getCandleDarkness increases monotonically from 0 to 1 as candles are extinguished', () => {
@@ -174,3 +210,72 @@ test('getCandleDarkness increases monotonically from 0 to 1 as candles are extin
     assert.ok(levels[i] > levels[i - 1], `Expected darkness to increase at index ${i}`);
   }
 });
+
+test('computeBalloonWind produces smooth, bounded, time-varying horizontal and vertical sway', () => {
+  const samples = [0, 1.8, 3.6, 5.4].map((t) => WishCore.computeBalloonWind(t, 320, 240, 0.75));
+  for (const s of samples) {
+    assert.ok(Number.isFinite(s.windX) && Math.abs(s.windX) <= 36);
+    assert.ok(Number.isFinite(s.windY) && Math.abs(s.windY) <= 5);
+  }
+  const uniqueX = new Set(samples.map((s) => s.windX.toFixed(3)));
+  assert.ok(uniqueX.size >= 3, 'Expected windX to vary over time');
+});
+
+test('createBalloonFieldSpecs randomizes balloon sizes, floating speeds, and keeps safe viewport bounds', () => {
+  for (const [vw, vh] of [
+    [1440, 900],
+    [390, 844],
+  ]) {
+    const specs = WishCore.createBalloonFieldSpecs(24, vw, vh);
+    assert.equal(specs.length, 24);
+    assert.equal(specs.filter((s) => s.isGolden).length, 1);
+
+    const radii = specs.map((s) => s.r);
+    const minR = Math.min(...radii);
+    const maxR = Math.max(...radii);
+    assert.ok(minR >= 22, `Expected tappable min radius >= 22, got ${minR}`);
+    assert.ok(maxR / minR >= 1.35, `Expected diverse balloon sizes, got ${minR}..${maxR}`);
+
+    const floatSpeeds = specs.map((s) => s.floatSpeed);
+    const bobSpeeds = specs.map((s) => s.bobSpeed);
+    assert.ok(Math.max(...floatSpeeds) - Math.min(...floatSpeeds) >= 0.45);
+    assert.ok(Math.max(...bobSpeeds) - Math.min(...bobSpeeds) >= 0.55);
+
+    const bottomSafe = vw < 640 ? 196 : 154;
+    for (let i = 0; i < specs.length; i++) {
+      const s = specs[i];
+      assert.ok(s.x - s.r >= 23.9 && s.x + s.r <= vw - 23.9);
+      assert.ok(s.y - s.r >= 109.9 && s.y + s.r <= vh - bottomSafe + 0.1);
+      assert.ok([0, 1, 2, 3].includes(s.faceVariant));
+      if (i > 0) {
+        assert.ok(specs[i - 1].r <= s.r, 'Expected specs sorted small-to-large for natural layering');
+      }
+    }
+  }
+});
+
+test('getThemeCssVariables and applyThemeCssVariables propagate every theme palette cleanly', () => {
+  const themeIds = Object.keys(WishCore.THEMES);
+  assert.ok(themeIds.length >= 6);
+
+  for (const themeId of themeIds) {
+    const spec = WishCore.getTheme(themeId);
+    const props = new Map<string, string>();
+    const fakeRoot = {
+      style: {
+        setProperty: (k: string, v: string) => props.set(k, v),
+      },
+    };
+    const vars = WishCore.applyThemeCssVariables(themeId, fakeRoot);
+    assert.equal(vars['--accent'], spec.accent);
+    assert.equal(vars['--accent-deep'], spec.accentDeep);
+    assert.equal(vars['--accent-highlight'], spec.accentHighlight);
+    assert.equal(vars['--accent-glow'], spec.accentGlow);
+    assert.match(vars['--accent-soft'], /^#[0-9a-f]{6}$/i);
+    assert.match(vars['--accent-surface'], /^#[0-9a-f]{6}$/i);
+    assert.match(vars['--accent-trim'], /^#[0-9a-f]{6}$/i);
+    assert.equal(props.get('--accent'), spec.accent);
+    assert.equal(props.get('--accent-trim'), vars['--accent-trim']);
+  }
+});
+
