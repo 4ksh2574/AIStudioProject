@@ -12,6 +12,7 @@ interface CakeStageProps {
   onDarknessChange: (darkness: number) => void;
   onCandleSmoke: (x: number, y: number) => void;
   onCandleEmbers: (x: number, y: number, themeId: ThemeId) => void;
+  onLastCandleBlown?: () => void;
   onAllCandlesOut: () => void;
 }
 
@@ -32,9 +33,11 @@ export const CakeStage: React.FC<CakeStageProps> = ({
   onDarknessChange,
   onCandleSmoke,
   onCandleEmbers,
+  onLastCandleBlown,
   onAllCandlesOut,
 }) => {
   const [candlesLit, setCandlesLit] = useState<boolean[]>([true, true, true, true, true]);
+  const [allOut, setAllOut] = useState(false);
   const [micEnabled, setMicEnabled] = useState(false);
   const [micBtnLabel, setMicBtnLabel] = useState('Enable Mic to Blow');
   const [flameBend, setFlameBend] = useState(0);
@@ -42,6 +45,7 @@ export const CakeStage: React.FC<CakeStageProps> = ({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const litRef = useRef<boolean[]>([true, true, true, true, true]);
   const completedRef = useRef(false);
+  const finishTimerRef = useRef<number>(0);
   const micStreamRef = useRef<MediaStream | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const micDataRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
@@ -80,10 +84,13 @@ export const CakeStage: React.FC<CakeStageProps> = ({
     if (next.every((v) => !v)) {
       completedRef.current = true;
       blowEnergyRef.current = 0;
+      setAllOut(true);
       SoundFX.chime();
-      window.setTimeout(() => {
+      onLastCandleBlown?.();
+      window.clearTimeout(finishTimerRef.current);
+      finishTimerRef.current = window.setTimeout(() => {
         onAllCandlesOut();
-      }, 600);
+      }, 1950);
     }
   }
 
@@ -154,6 +161,7 @@ export const CakeStage: React.FC<CakeStageProps> = ({
     raf = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(raf);
+      window.clearTimeout(finishTimerRef.current);
       blowEnergyRef.current = 0;
       if (micStreamRef.current) {
         micStreamRef.current.getTracks().forEach((t) => t.stop());
@@ -173,14 +181,14 @@ export const CakeStage: React.FC<CakeStageProps> = ({
     >
       {/* Gradual darkness vignette as candles go out */}
       <div
-        className="pointer-events-none fixed inset-0 -z-10 bg-black transition-opacity duration-500"
+        className="pointer-events-none fixed inset-0 -z-10 bg-[#05060c] transition-opacity duration-700 ease-out"
         style={{ opacity: darkness * 0.92 }}
         aria-hidden="true"
       />
 
       <div
-        className="text-center transition-opacity duration-500"
-        style={{ opacity: Math.max(0.24, 1 - darkness * 0.72) }}
+        className="text-center transition-opacity duration-[1500ms] ease-out"
+        style={{ opacity: allOut ? 0 : Math.max(0.24, 1 - darkness * 0.72) }}
       >
         <p
           className={`text-xs font-semibold tracking-[0.14em] uppercase ${
@@ -202,7 +210,10 @@ export const CakeStage: React.FC<CakeStageProps> = ({
       </div>
 
       {/* 4-Tier Pastel Kawaii Birthday Cake with Smiling Face */}
-      <div className="relative flex h-[320px] w-[290px] items-center justify-center sm:h-[340px] sm:w-[310px]">
+      <div
+        className="relative flex h-[320px] w-[290px] items-center justify-center transition-opacity duration-[1600ms] ease-out sm:h-[340px] sm:w-[310px]"
+        style={{ opacity: allOut ? 0.08 : 1 }}
+      >
         <div
           className="pointer-events-none absolute top-4 h-36 w-56 rounded-full blur-2xl transition-opacity duration-500"
           style={{
@@ -379,8 +390,8 @@ export const CakeStage: React.FC<CakeStageProps> = ({
 
       {/* Controls & Hint */}
       <div
-        className="flex flex-col items-center gap-2.5 text-center transition-opacity duration-300"
-        style={{ opacity: Math.max(0.5, 1 - darkness * 0.45) }}
+        className="flex flex-col items-center gap-2.5 text-center transition-opacity duration-[1400ms] ease-out"
+        style={{ opacity: allOut ? 0 : Math.max(0.5, 1 - darkness * 0.45) }}
       >
         <button
           type="button"

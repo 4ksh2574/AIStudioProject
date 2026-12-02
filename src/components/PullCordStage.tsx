@@ -214,7 +214,7 @@ export const PullCordStage: React.FC<PullCordStageProps> = ({ onLightsOn }) => {
       className="fixed inset-0 z-30 flex flex-col items-center justify-end px-6 pb-36"
       aria-label="Pull cord light switch"
     >
-      <div className="pointer-events-none fixed inset-0 -z-20 bg-black/92" aria-hidden="true" />
+      <div className="pointer-events-none fixed inset-0 -z-20 bg-[#05060c]/95" aria-hidden="true" />
       <div
         className="pointer-events-none fixed inset-0 -z-10 transition-opacity duration-150"
         style={{

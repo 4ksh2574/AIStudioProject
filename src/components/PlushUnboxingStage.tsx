@@ -25,9 +25,9 @@ export const PlushUnboxingStage: React.FC<PlushUnboxingStageProps> = ({
 }) => {
   const gift = getGift(giftId);
   const [mood, setMood] = useState<PlushMood>('bliss');
+  const [isBlinking, setIsBlinking] = useState(false);
   const [playCount, setPlayCount] = useState(0);
   const [speechText, setSpeechText] = useState(`Surprise, ${recipientName}! Tap me to play!`);
-  const [spinDeg, setSpinDeg] = useState(0);
   const [springState, setSpringState] = useState({ sx: 0.4, sy: 1.35, y: 54, tilt: 0 });
 
   const toyBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -38,6 +38,7 @@ export const PlushUnboxingStage: React.FC<PlushUnboxingStageProps> = ({
     sy: { current: 1.38, velocity: -0.08 },
     y: { current: 64, velocity: -14 },
     tilt: { current: -6, velocity: 0 },
+    spin: { current: 0, target: 0 },
   });
 
   // Initial pop-out burst + spring settle
@@ -68,27 +69,80 @@ export const PlushUnboxingStage: React.FC<PlushUnboxingStageProps> = ({
     };
   }, []);
 
-  // 60fps damped spring squash-and-stretch loop
+  // 60fps damped spring squash-and-stretch + subtle idle breathing loop
   useEffect(() => {
     let raf = 0;
-    const tick = () => {
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const tick = (now: number) => {
       const p = physicsRef.current;
-      stepSpring(p.sx, 1, 0.19, 0.72);
-      stepSpring(p.sy, 1, 0.19, 0.72);
-      stepSpring(p.y, 0, 0.15, 0.74);
-      stepSpring(p.tilt, 0, 0.16, 0.75);
+      const t = now / 1000;
+      const breath = reducedMotion ? 0 : Math.sin(t * 2.45);
+      const idleFloat = reducedMotion ? 0 : Math.sin(t * 1.9 + 0.7) * 4.2;
+      const idleTilt = reducedMotion ? 0 : Math.sin(t * 1.45 + 1.3) * 2.0;
+
+      stepSpring(p.sx, 1 + breath * 0.025, 0.19, 0.72);
+      stepSpring(p.sy, 1 - breath * 0.022, 0.19, 0.72);
+      stepSpring(p.y, idleFloat, 0.15, 0.74);
+      stepSpring(p.tilt, idleTilt, 0.16, 0.75);
+      p.spin.current += (p.spin.target - p.spin.current) * 0.14;
 
       setSpringState({
         sx: p.sx.current,
         sy: p.sy.current,
         y: p.y.current,
-        tilt: p.tilt.current,
+        tilt: p.tilt.current + p.spin.current,
       });
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, []);
+
+  // Natural periodic eye-blink when plush is resting in idle mood
+  useEffect(() => {
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion || mood !== 'idle') {
+      setIsBlinking(false);
+      return;
+    }
+
+    let nextTimer = 0;
+    let openTimer = 0;
+    let doubleTimer = 0;
+
+    const scheduleBlink = () => {
+      const delay = 2600 + Math.random() * 2100;
+      nextTimer = window.setTimeout(() => {
+        setIsBlinking(true);
+        openTimer = window.setTimeout(() => {
+          setIsBlinking(false);
+          if (Math.random() < 0.28) {
+            doubleTimer = window.setTimeout(() => {
+              setIsBlinking(true);
+              openTimer = window.setTimeout(() => {
+                setIsBlinking(false);
+                scheduleBlink();
+              }, 130);
+            }, 140);
+          } else {
+            scheduleBlink();
+          }
+        }, 150);
+      }, delay);
+    };
+
+    scheduleBlink();
+    return () => {
+      clearTimeout(nextTimer);
+      clearTimeout(openTimer);
+      clearTimeout(doubleTimer);
+    };
+  }, [mood]);
 
   function scheduleIdleReset(ms = 1150) {
     window.clearTimeout(moodTimerRef.current);
@@ -170,7 +224,7 @@ export const PlushUnboxingStage: React.FC<PlushUnboxingStageProps> = ({
     p.sx.current = 0.88;
     p.sy.current = 1.18;
     p.y.current = -28;
-    setSpinDeg((d) => d + 360);
+    p.spin.target += 360;
 
     setMood('twirl');
     setSpeechText(gift.cheers[2]);
@@ -239,11 +293,11 @@ export const PlushUnboxingStage: React.FC<PlushUnboxingStageProps> = ({
           aria-label={`Squeeze ${gift.label}`}
           className="cursor-pointer rounded-full p-2 outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           style={{
-            transform: `translate3d(0, ${springState.y.toFixed(1)}px, 0) scale(${springState.sx.toFixed(3)}, ${springState.sy.toFixed(3)}) rotate(${(springState.tilt + spinDeg).toFixed(1)}deg)`,
-            transition: 'rotate 0.52s cubic-bezier(0.22, 1, 0.36, 1)',
+            transform: `translate3d(0, ${springState.y.toFixed(1)}px, 0) scale(${springState.sx.toFixed(3)}, ${springState.sy.toFixed(3)}) rotate(${springState.tilt.toFixed(1)}deg)`,
+            willChange: 'transform',
           }}
         >
-          <PlushGiftCharacter giftId={giftId} mood={mood} size="lg" />
+          <PlushGiftCharacter giftId={giftId} mood={mood} size="lg" isBlinking={isBlinking} animateIdle />
         </button>
       </div>
 

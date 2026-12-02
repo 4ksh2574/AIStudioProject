@@ -1,7 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sparkles, RotateCcw } from 'lucide-react';
+import { Sparkles, RotateCcw, Layers, Image as ImageIcon } from 'lucide-react';
 import { SoundFX } from '../audio/soundEngine';
-import { WishPayload, getOrdinal, getThemeCssVariables } from '../core/wishCore';
+import {
+  WishPayload,
+  getNextPhotoIndex,
+  getOrdinal,
+  getThemeCssVariables,
+} from '../core/wishCore';
 import { KawaiiSticker } from './CuteMascots';
 import { PlushGiftCharacter } from './PlushGiftCharacter';
 
@@ -14,6 +19,13 @@ interface CardRevealStageProps {
   onResetToCreator: () => void;
 }
 
+const STACK_LAYER_VARS = [
+  { tx: '0px', ty: '0px', rot: '0deg', sc: '1' },
+  { tx: '13px', ty: '7px', rot: '5.5deg', sc: '0.96' },
+  { tx: '-12px', ty: '11px', rot: '-5deg', sc: '0.928' },
+  { tx: '6px', ty: '15px', rot: '2.5deg', sc: '0.896' },
+];
+
 export const CardRevealStage: React.FC<CardRevealStageProps> = ({
   wish,
   isLightWorld,
@@ -22,15 +34,45 @@ export const CardRevealStage: React.FC<CardRevealStageProps> = ({
   onShowToast,
   onResetToCreator,
 }) => {
+  const photos = wish.photos ?? [];
+  const hasPhotos = photos.length > 0;
+  const hasPhotoStack = photos.length > 1;
+
   const [unfolded, setUnfolded] = useState(false);
   const [scratchRevealed, setScratchRevealed] = useState(false);
   const [scratchPct, setScratchPct] = useState(0);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const [peelState, setPeelState] = useState<{
+    idx: number | null;
+    phase: 'idle' | 'peel' | 'tuck';
+    dir: 1 | -1;
+  }>({ idx: null, phase: 'idle', dir: 1 });
+  const [sheenCount, setSheenCount] = useState(0);
+  const [brokenPhotos, setBrokenPhotos] = useState<Record<number, boolean>>({});
 
   const scratchCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const scratchingRef = useRef(false);
   const revealedRef = useRef(false);
   const emblemClicksRef = useRef<number[]>([]);
+  const peelTimerRef = useRef<number>(0);
+  const tuckTimerRef = useRef<number>(0);
+
+  useEffect(() => {
+    window.clearTimeout(peelTimerRef.current);
+    window.clearTimeout(tuckTimerRef.current);
+    setActivePhotoIdx(0);
+    setPeelState({ idx: null, phase: 'idle', dir: 1 });
+    setSheenCount(0);
+    setBrokenPhotos({});
+  }, [wish.photos]);
+
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(peelTimerRef.current);
+      window.clearTimeout(tuckTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -155,7 +197,90 @@ export const CardRevealStage: React.FC<CardRevealStageProps> = ({
     );
   }
 
+  function handleCyclePhoto() {
+    if (!hasPhotoStack) return;
+    SoundFX.unlock();
+    SoundFX.pop(0.28);
+    window.clearTimeout(peelTimerRef.current);
+    window.clearTimeout(tuckTimerRef.current);
+
+    const prevFront = activePhotoIdx;
+    const nextDir: 1 | -1 = sheenCount % 2 === 0 ? 1 : -1;
+    setPeelState({ idx: prevFront, phase: 'peel', dir: nextDir });
+    setActivePhotoIdx(getNextPhotoIndex(prevFront, photos.length));
+    setSheenCount((c) => c + 1);
+
+    peelTimerRef.current = window.setTimeout(() => {
+      setPeelState((curr) =>
+        curr.idx === prevFront ? { ...curr, phase: 'tuck' } : curr
+      );
+      tuckTimerRef.current = window.setTimeout(() => {
+        setPeelState((curr) =>
+          curr.idx === prevFront ? { idx: null, phase: 'idle', dir: curr.dir } : curr
+        );
+      }, 420);
+    }, 210);
+  }
+
   const initialChar = (wish.name || 'A').trim().charAt(0).toUpperCase() || 'A';
+
+  const renderPhotoCardSurface = (photoIdx: number, isFront: boolean) => {
+    const src = photos[photoIdx];
+    const isBroken = Boolean(brokenPhotos[photoIdx]);
+    return (
+      <div className="relative flex h-full w-full flex-col rounded-2xl border-2 border-[var(--accent)] bg-[#fffdf9] p-3 pb-3.5 text-[#342231] shadow-[0_24px_48px_-14px_rgba(24,18,30,0.34),0_0_24px_-6px_var(--accent-glow)]">
+        {/* Decorative top washi-tape accent */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-2.5 left-1/2 h-4 w-16 -translate-x-1/2 -rotate-2 rounded-sm border border-[var(--accent-trim)] bg-[var(--accent-highlight)]/90 shadow-xs"
+        />
+
+        <div className="relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-[var(--accent-trim)] bg-[var(--accent-soft)]">
+          {!isBroken ? (
+            <img
+              src={src}
+              alt={`${wish.name} keepsake photo ${photoIdx + 1} of ${photos.length}`}
+              referrerPolicy="no-referrer"
+              decoding="async"
+              draggable={false}
+              onError={() =>
+                setBrokenPhotos((prev) => ({
+                  ...prev,
+                  [photoIdx]: true,
+                }))
+              }
+              className="h-full w-full object-cover select-none"
+            />
+          ) : (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center text-[#7c5e74]">
+              <ImageIcon className="h-7 w-7 text-[var(--accent-deep)] opacity-70" />
+              <span className="text-xs font-semibold">Photo unavailable</span>
+            </div>
+          )}
+
+          {isFront && sheenCount > 0 ? (
+            <span
+              key={`sheen-${sheenCount}-${photoIdx}`}
+              aria-hidden="true"
+              className="photo-liquid-sheen"
+            />
+          ) : null}
+        </div>
+
+        <div className="mt-2.5 flex items-center justify-between gap-2 px-0.5">
+          <span className="font-display truncate text-sm font-semibold text-[#342231]">
+            {isFront ? `For ${wish.name}` : ''}
+          </span>
+          {hasPhotoStack && isFront ? (
+            <span className="flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-deep)] tabular-nums whitespace-nowrap">
+              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              {activePhotoIdx + 1} / {photos.length}
+            </span>
+          ) : null}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <section
@@ -167,13 +292,18 @@ export const CardRevealStage: React.FC<CardRevealStageProps> = ({
         const ry = ((e.clientX / Math.max(1, window.innerWidth)) - 0.5) * 9;
         setTilt({ rx, ry });
       }}
-      className={`fixed inset-0 z-30 flex flex-col items-center justify-center gap-5 overflow-y-auto px-4 pb-32 pt-8 ${
+      className={`fixed inset-0 z-30 flex flex-col items-center justify-start gap-5 overflow-x-hidden overflow-y-auto px-4 pb-36 pt-8 ${
         unfolded ? 'unfolded' : ''
       }`}
       aria-label="Birthday greeting card"
     >
-      <div className="my-auto flex w-full flex-col items-center gap-5">
-        <div className="card-perspective">
+      <div className="my-auto flex w-full max-w-[920px] flex-col items-center gap-6">
+        <div
+          className={`flex w-full flex-col items-center justify-center ${
+            hasPhotos ? 'gap-7 lg:flex-row lg:items-center lg:gap-10' : ''
+          }`}
+        >
+          <div className={`card-perspective ${hasPhotos ? 'card-perspective-with-photos' : ''}`}>
         <div
           id="card-3d-wrap"
           className={`card-3d-wrap ${unfolded ? 'unfolded' : ''}`}
@@ -305,6 +435,93 @@ export const CardRevealStage: React.FC<CardRevealStageProps> = ({
           </article>
         </div>
       </div>
+
+          {/* Optional Recipient Photo / Clickable Looping Photo Stack */}
+          {hasPhotos ? (
+            <div
+              className={`flex shrink-0 flex-col items-center gap-5 transition-all duration-700 ${
+                unfolded ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-8 scale-95 opacity-0'
+              }`}
+            >
+              {hasPhotoStack ? (
+                <>
+                  <button
+                    type="button"
+                    id="btn-photo-stack"
+                    onClick={handleCyclePhoto}
+                    aria-label={`Recipient photo ${activePhotoIdx + 1} of ${photos.length}. Click to view next photo`}
+                    className="photo-stack-btn group relative h-[354px] w-[258px] cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-2xl sm:h-[388px] sm:w-[284px]"
+                  >
+                    {photos.map((_, photoIdx) => {
+                      const layer = (photoIdx - activePhotoIdx + photos.length) % photos.length;
+                      const isFront = layer === 0;
+                      const isPeeling = peelState.idx === photoIdx && peelState.phase === 'peel';
+                      const isTucking = peelState.idx === photoIdx && peelState.phase === 'tuck';
+                      const baseVars =
+                        STACK_LAYER_VARS[Math.min(layer, STACK_LAYER_VARS.length - 1)];
+
+                      const peelShift =
+                        typeof window !== 'undefined' && window.innerWidth < 640 ? 46 : 74;
+                      const tx = isPeeling ? `${peelState.dir * peelShift}px` : baseVars.tx;
+                      const ty = isPeeling ? '-22px' : baseVars.ty;
+                      const rot = isPeeling ? `${peelState.dir * 11}deg` : baseVars.rot;
+                      const sc = isPeeling ? '1.035' : baseVars.sc;
+
+                      const zIndex = isPeeling ? 42 : isTucking ? 8 : 30 - layer;
+                      const opacity = isPeeling
+                        ? 0.96
+                        : isFront
+                          ? 1
+                          : layer >= 4
+                            ? 0
+                            : Math.max(0.78, 1 - layer * 0.075);
+
+                      return (
+                        <div
+                          key={`photo-card-${photoIdx}`}
+                          data-stack-layer={layer}
+                          aria-hidden={!isFront}
+                          className={`photo-stack-card absolute inset-0 ${
+                            isPeeling ? 'is-peeling' : isTucking ? 'is-tucking' : ''
+                          } ${isFront ? '' : 'pointer-events-none'}`}
+                          style={
+                            {
+                              zIndex,
+                              opacity,
+                              '--tx': tx,
+                              '--ty': ty,
+                              '--rot': rot,
+                              '--sc': sc,
+                            } as React.CSSProperties
+                          }
+                        >
+                          {renderPhotoCardSurface(photoIdx, isFront)}
+                        </div>
+                      );
+                    })}
+                  </button>
+                  <p
+                    id="photo-stack-hint"
+                    className={`text-xs font-semibold tabular-nums ${
+                      isLightWorld
+                        ? 'text-[#5b3d53] drop-shadow-[0_2px_8px_rgba(255,255,255,0.85)]'
+                        : 'text-[#dfe5f0] drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]'
+                    }`}
+                  >
+                    Photo {activePhotoIdx + 1} of {photos.length} · Click stack to loop
+                  </p>
+                </>
+              ) : (
+                <figure
+                  id="recipient-photo-frame"
+                  className="w-[258px] -rotate-1 sm:w-[284px]"
+                >
+                  {renderPhotoCardSurface(0, true)}
+                </figure>
+              )}
+            </div>
+          ) : null}
+        </div>
 
       {/* Card Actions */}
       <div className="relative z-40 flex flex-wrap items-center justify-center gap-3">

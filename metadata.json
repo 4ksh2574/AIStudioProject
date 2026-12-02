@@ -1,5 +1,5 @@
 {
-  "name": "Atelier Wish",
+  "name": "Essential Wish",
   "description": "A bespoke multi-stage interactive birthday wish experience with physics balloons, microphone-interactive birthday cake, spring pull-cord, luxury gift box, and unfolding 3D keepsake card.",
   "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

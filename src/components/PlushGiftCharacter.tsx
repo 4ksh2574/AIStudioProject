@@ -7,6 +7,8 @@ interface PlushGiftCharacterProps {
   giftId: GiftId;
   mood?: PlushMood;
   size?: 'sm' | 'lg';
+  isBlinking?: boolean;
+  animateIdle?: boolean;
   className?: string;
 }
 
@@ -14,6 +16,8 @@ export const PlushGiftCharacter: React.FC<PlushGiftCharacterProps> = ({
   giftId,
   mood = 'idle',
   size = 'lg',
+  isBlinking = false,
+  animateIdle = size === 'lg',
   className = '',
 }) => {
   const isRaisedPaws = mood === 'bliss' || mood === 'twirl';
@@ -65,6 +69,26 @@ export const PlushGiftCharacter: React.FC<PlushGiftCharacterProps> = ({
         </>
       );
     }
+    if (isBlinking && mood === 'idle') {
+      return (
+        <>
+          <path
+            d={`M${lx - 5.8} ${y + 0.5} Q${lx} ${y + 4.8} ${lx + 5.8} ${y + 0.5}`}
+            fill="none"
+            stroke="#3B2535"
+            strokeWidth="2.9"
+            strokeLinecap="round"
+          />
+          <path
+            d={`M${rx - 5.8} ${y + 0.5} Q${rx} ${y + 4.8} ${rx + 5.8} ${y + 0.5}`}
+            fill="none"
+            stroke="#3B2535"
+            strokeWidth="2.9"
+            strokeLinecap="round"
+          />
+        </>
+      );
+    }
     return (
       <>
         <circle cx={lx} cy={y} r="5.2" fill="#3B2535" />
@@ -106,7 +130,11 @@ export const PlushGiftCharacter: React.FC<PlushGiftCharacterProps> = ({
   };
 
   return (
-    <div className={`relative inline-flex items-center justify-center select-none ${dimClass} ${className}`}>
+    <div
+      className={`relative inline-flex items-center justify-center select-none ${dimClass} ${
+        animateIdle ? 'plush-idle-active' : ''
+      } ${className}`}
+    >
       <svg
         viewBox="0 0 180 190"
         className="h-full w-full drop-shadow-[0_14px_24px_rgba(120,62,96,0.22)]"
@@ -120,80 +148,103 @@ export const PlushGiftCharacter: React.FC<PlushGiftCharacterProps> = ({
         </defs>
 
         {/* Ground Shadow Oval */}
-        <ellipse cx="90" cy="176" rx="46" ry="8" fill="rgba(78, 42, 66, 0.14)" />
+        <ellipse
+          cx="90"
+          cy="176"
+          rx="46"
+          ry="8"
+          fill="rgba(78, 42, 66, 0.14)"
+          className="plush-shadow-breathe"
+        />
 
         {/* === CHARACTER EARS & TOP FEATURES === */}
         {giftId === 'mochi-bunny' ? (
           <>
             {/* Floppy & tall stitched plush bunny ears */}
-            <g transform={mood === 'squished' ? 'rotate(-14 66 56)' : 'rotate(-9 66 56)'}>
-              <ellipse cx="64" cy="36" rx="13" ry="30" fill="#FFFDFB" stroke="#E8BBD2" strokeWidth="2.5" />
-              <ellipse cx="64" cy="37" rx="6.8" ry="20" fill="#FFB5D0" />
+            <g className="plush-ear-left">
+              <g transform={mood === 'squished' ? 'rotate(-14 66 56)' : 'rotate(-9 66 56)'}>
+                <ellipse cx="64" cy="36" rx="13" ry="30" fill="#FFFDFB" stroke="#E8BBD2" strokeWidth="2.5" />
+                <ellipse cx="64" cy="37" rx="6.8" ry="20" fill="#FFB5D0" />
+              </g>
+              {/* Strawberry Bow on Left Ear */}
+              <path d="M56 54 L43 47 L46 60 Z" fill="#FF73A1" stroke="#FFFDF9" strokeWidth="1.6" strokeLinejoin="round" />
+              <path d="M56 54 L67 45 L68 58 Z" fill="#FF73A1" stroke="#FFFDF9" strokeWidth="1.6" strokeLinejoin="round" />
+              <circle cx="56" cy="54" r="4" fill="#FFE082" stroke="#FFFDF9" strokeWidth="1.2" />
             </g>
-            <g transform={mood === 'squished' ? 'rotate(20 114 56)' : 'rotate(11 114 56)'}>
-              <ellipse cx="116" cy="36" rx="13" ry="30" fill="#FFFDFB" stroke="#E8BBD2" strokeWidth="2.5" />
-              <ellipse cx="116" cy="37" rx="6.8" ry="20" fill="#FFB5D0" />
+            <g className="plush-ear-right">
+              <g transform={mood === 'squished' ? 'rotate(20 114 56)' : 'rotate(11 114 56)'}>
+                <ellipse cx="116" cy="36" rx="13" ry="30" fill="#FFFDFB" stroke="#E8BBD2" strokeWidth="2.5" />
+                <ellipse cx="116" cy="37" rx="6.8" ry="20" fill="#FFB5D0" />
+              </g>
             </g>
-            {/* Strawberry Bow on Left Ear */}
-            <path d="M56 54 L43 47 L46 60 Z" fill="#FF73A1" stroke="#FFFDF9" strokeWidth="1.6" strokeLinejoin="round" />
-            <path d="M56 54 L67 45 L68 58 Z" fill="#FF73A1" stroke="#FFFDF9" strokeWidth="1.6" strokeLinejoin="round" />
-            <circle cx="56" cy="54" r="4" fill="#FFE082" stroke="#FFFDF9" strokeWidth="1.2" />
           </>
         ) : null}
 
         {giftId === 'pudding-bear' ? (
           <>
-            <circle cx="52" cy="52" r="16" fill="#F5D3A6" stroke="#D5A670" strokeWidth="2.5" />
-            <circle cx="52" cy="52" r="8.5" fill="#FFB8CF" />
-            <circle cx="128" cy="52" r="16" fill="#F5D3A6" stroke="#D5A670" strokeWidth="2.5" />
-            <circle cx="128" cy="52" r="8.5" fill="#FFB8CF" />
+            <g className="plush-ear-left">
+              <circle cx="52" cy="52" r="16" fill="#F5D3A6" stroke="#D5A670" strokeWidth="2.5" />
+              <circle cx="52" cy="52" r="8.5" fill="#FFB8CF" />
+            </g>
+            <g className="plush-ear-right">
+              <circle cx="128" cy="52" r="16" fill="#F5D3A6" stroke="#D5A670" strokeWidth="2.5" />
+              <circle cx="128" cy="52" r="8.5" fill="#FFB8CF" />
+            </g>
           </>
         ) : null}
 
         {giftId === 'berry-kitty' ? (
           <>
-            <polygon
-              points="46,66 54,28 80,52"
-              fill="#FFEFF4"
-              stroke="#E7B3C9"
-              strokeWidth="2.5"
-              strokeLinejoin="round"
-            />
-            <polygon points="52,60 57,37 73,53" fill="#FFA6C5" />
-            <polygon
-              points="134,66 126,28 100,52"
-              fill="#FFD1A8"
-              stroke="#DFA37A"
-              strokeWidth="2.5"
-              strokeLinejoin="round"
-            />
-            <polygon points="128,60 123,37 107,53" fill="#FFA6C5" />
+            <g className="plush-ear-left">
+              <polygon
+                points="46,66 54,28 80,52"
+                fill="#FFEFF4"
+                stroke="#E7B3C9"
+                strokeWidth="2.5"
+                strokeLinejoin="round"
+              />
+              <polygon points="52,60 57,37 73,53" fill="#FFA6C5" />
+            </g>
+            <g className="plush-ear-right">
+              <polygon
+                points="134,66 126,28 100,52"
+                fill="#FFD1A8"
+                stroke="#DFA37A"
+                strokeWidth="2.5"
+                strokeLinejoin="round"
+              />
+              <polygon points="128,60 123,37 107,53" fill="#FFA6C5" />
+            </g>
           </>
         ) : null}
 
         {giftId === 'cloud-puppy' ? (
           <>
             {/* Fluffy droopy puppy ears */}
-            <ellipse
-              cx="44"
-              cy="82"
-              rx="13"
-              ry="24"
-              transform={mood === 'twirl' ? 'rotate(24 44 82)' : 'rotate(14 44 82)'}
-              fill="#D9CEFA"
-              stroke="#B5A4EA"
-              strokeWidth="2.5"
-            />
-            <ellipse
-              cx="136"
-              cy="82"
-              rx="13"
-              ry="24"
-              transform={mood === 'twirl' ? 'rotate(-24 136 82)' : 'rotate(-14 136 82)'}
-              fill="#D9CEFA"
-              stroke="#B5A4EA"
-              strokeWidth="2.5"
-            />
+            <g className="plush-ear-left">
+              <ellipse
+                cx="44"
+                cy="82"
+                rx="13"
+                ry="24"
+                transform={mood === 'twirl' ? 'rotate(24 44 82)' : 'rotate(14 44 82)'}
+                fill="#D9CEFA"
+                stroke="#B5A4EA"
+                strokeWidth="2.5"
+              />
+            </g>
+            <g className="plush-ear-right">
+              <ellipse
+                cx="136"
+                cy="82"
+                rx="13"
+                ry="24"
+                transform={mood === 'twirl' ? 'rotate(-24 136 82)' : 'rotate(-14 136 82)'}
+                fill="#D9CEFA"
+                stroke="#B5A4EA"
+                strokeWidth="2.5"
+              />
+            </g>
             {/* Top Cloud Curl */}
             <circle cx="84" cy="43" r="9" fill="#FFFDFB" stroke="#CFC4F2" strokeWidth="2" />
             <circle cx="96" cy="45" r="7.5" fill="#FFFDFB" stroke="#CFC4F2" strokeWidth="2" />
@@ -238,6 +289,7 @@ export const PlushGiftCharacter: React.FC<PlushGiftCharacterProps> = ({
                 stroke={bodyStroke}
                 strokeWidth="1.4"
                 strokeDasharray="4 3"
+                className="plush-belly-breathe"
               />
 
               {/* Cute Chubby Feet */}
@@ -297,8 +349,8 @@ export const PlushGiftCharacter: React.FC<PlushGiftCharacterProps> = ({
         ) : null}
 
         {/* Rosy Cheeks */}
-        <ellipse cx="59" cy="91" rx="8.5" ry="5" fill="#FF94B8" opacity="0.62" />
-        <ellipse cx="121" cy="91" rx="8.5" ry="5" fill="#FF94B8" opacity="0.62" />
+        <ellipse cx="59" cy="91" rx="8.5" ry="5" fill="#FF94B8" opacity="0.62" className="plush-cheek-pulse" />
+        <ellipse cx="121" cy="91" rx="8.5" ry="5" fill="#FF94B8" opacity="0.62" className="plush-cheek-pulse" />
 
         {/* Whiskers for Berry Kitty */}
         {giftId === 'berry-kitty' ? (
@@ -325,7 +377,7 @@ export const PlushGiftCharacter: React.FC<PlushGiftCharacterProps> = ({
 
         {/* Neck Accessory */}
         {giftId === 'mochi-bunny' ? (
-          <g>
+          <g className="plush-accessory-sway">
             <path d="M68 118 Q90 124 112 118" fill="none" stroke="#FF82AE" strokeWidth="4.5" strokeLinecap="round" />
             <polygon points="90,122 79,115 79,129" fill="#FF73A1" stroke="#FFFDF9" strokeWidth="1.3" />
             <polygon points="90,122 101,115 101,129" fill="#FF73A1" stroke="#FFFDF9" strokeWidth="1.3" />
@@ -334,7 +386,7 @@ export const PlushGiftCharacter: React.FC<PlushGiftCharacterProps> = ({
         ) : null}
 
         {giftId === 'pudding-bear' ? (
-          <g>
+          <g className="plush-accessory-sway">
             <polygon points="90,121 77,114 77,128" fill="#7CE8C1" stroke="#39A37E" strokeWidth="1.5" />
             <polygon points="90,121 103,114 103,128" fill="#7CE8C1" stroke="#39A37E" strokeWidth="1.5" />
             <circle cx="90" cy="121" r="4.2" fill="#B6F7E2" stroke="#39A37E" strokeWidth="1.2" />
@@ -342,7 +394,7 @@ export const PlushGiftCharacter: React.FC<PlushGiftCharacterProps> = ({
         ) : null}
 
         {giftId === 'berry-kitty' ? (
-          <g>
+          <g className="plush-accessory-sway">
             <path d="M68 118 Q90 124 112 118" fill="none" stroke="#FF73A1" strokeWidth="4" strokeLinecap="round" />
             <circle cx="90" cy="125" r="6" fill="#FFE082" stroke="#D89D24" strokeWidth="1.5" />
             <line x1="87" y1="126" x2="93" y2="126" stroke="#9C6A0B" strokeWidth="1.4" strokeLinecap="round" />
@@ -350,7 +402,7 @@ export const PlushGiftCharacter: React.FC<PlushGiftCharacterProps> = ({
         ) : null}
 
         {giftId === 'cloud-puppy' ? (
-          <g>
+          <g className="plush-accessory-sway">
             <path d="M68 118 Q90 124 112 118" fill="none" stroke="#A78BFA" strokeWidth="4" strokeLinecap="round" />
             <path
               d="M92 121 A5.5 5.5 0 1 0 92 131 A4 4 0 1 1 92 121 Z"

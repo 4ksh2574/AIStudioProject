@@ -206,55 +206,126 @@ export const PartyCanvas2D = React.forwardRef<PartyCanvasHandle, PartyCanvas2DPr
       isGolden: boolean,
       faceVariant: 0 | 1 | 2 | 3
     ): HTMLCanvasElement {
-      const key = `${colors.join('|')}|${isGolden ? 'gold' : 'std'}|f${faceVariant}`;
+      const key = `${colors.join('|')}|${isGolden ? 'gold' : 'std'}|f${faceVariant}|v2`;
       const cache = spriteCacheRef.current.balloons;
       const hit = cache.get(key);
       if (hit) return hit;
 
-      const size = 240;
+      const size = 320;
       const off = document.createElement('canvas');
       off.width = size;
-      off.height = Math.round(size * 1.18);
+      off.height = Math.round(size * 1.24);
       const octx = off.getContext('2d')!;
-      const r = 90;
-      octx.translate(size / 2, size * 0.52);
+      const r = 112;
+      const cx = size / 2;
+      const cy = size * 0.51;
+      octx.translate(cx, cy);
 
-      // Knot
+      // Tied latex knot lip & gathered neck below the balloon
+      const knotColor = isGolden ? '#9E7322' : colors[2];
+      const highlightColor = isGolden ? '#FFFDF0' : colors[0];
+      const bodyColor = isGolden ? '#F7D27A' : colors[1];
+
+      // Knot bell
       octx.beginPath();
-      octx.moveTo(-6, r * 1.14);
-      octx.lineTo(6, r * 1.14);
-      octx.lineTo(0, r * 1.02);
+      octx.moveTo(-4, r * 1.07);
+      octx.bezierCurveTo(-9, r * 1.15, -10, r * 1.21, 0, r * 1.21);
+      octx.bezierCurveTo(10, r * 1.21, 9, r * 1.15, 4, r * 1.07);
       octx.closePath();
-      octx.fillStyle = isGolden ? '#8A641E' : colors[2];
+      octx.fillStyle = knotColor;
       octx.fill();
 
-      // Teardrop body
+      // Tiny knot highlight
       octx.beginPath();
-      octx.moveTo(0, -r * 1.12);
-      octx.bezierCurveTo(r * 1.15, -r * 1.12, r * 1.12, r * 0.65, 0, r * 1.1);
-      octx.bezierCurveTo(-r * 1.12, r * 0.65, -r * 1.15, -r * 1.12, 0, -r * 1.12);
-      octx.closePath();
+      octx.ellipse(-2.5, r * 1.15, 2.2, 3.2, -0.2, 0, Math.PI * 2);
+      octx.fillStyle = 'rgba(255,255,255,0.28)';
+      octx.fill();
 
-      const grad = octx.createRadialGradient(-r * 0.34, -r * 0.42, r * 0.08, 0, 0, r * 1.25);
+      // Organic inflated latex pear-ovoid path (broad plump shoulders, natural taper to neck)
+      const traceBalloonBody = (scale = 1) => {
+        const sr = r * scale;
+        octx.beginPath();
+        octx.moveTo(0, -sr * 1.14);
+        octx.bezierCurveTo(sr * 0.72, -sr * 1.14, sr * 1.08, -sr * 0.62, sr * 1.04, -sr * 0.04);
+        octx.bezierCurveTo(sr * 1.0, sr * 0.52, sr * 0.52, sr * 0.98, 7 * scale, sr * 1.08);
+        octx.quadraticCurveTo(0, sr * 1.11, -7 * scale, sr * 1.08);
+        octx.bezierCurveTo(-sr * 0.52, sr * 0.98, -sr * 1.0, sr * 0.52, -sr * 1.04, -sr * 0.04);
+        octx.bezierCurveTo(-sr * 1.08, -sr * 0.62, -sr * 0.72, -sr * 1.14, 0, -sr * 1.14);
+        octx.closePath();
+      };
+
+      traceBalloonBody(1);
+
+      // Rich multi-stop translucent latex shading with warm bounced rim at bottom
+      const grad = octx.createRadialGradient(-r * 0.36, -r * 0.44, r * 0.06, 0, r * 0.06, r * 1.28);
       if (isGolden) {
-        grad.addColorStop(0, '#FFFDF0');
-        grad.addColorStop(0.42, '#F7D27A');
-        grad.addColorStop(1, '#B38028');
+        grad.addColorStop(0, '#FFFDF5');
+        grad.addColorStop(0.24, '#FCE9AA');
+        grad.addColorStop(0.58, '#F2C65E');
+        grad.addColorStop(0.88, '#C88D2B');
+        grad.addColorStop(1, '#DFAA46');
       } else {
-        grad.addColorStop(0, colors[0]);
-        grad.addColorStop(0.45, colors[1]);
-        grad.addColorStop(1, colors[2]);
+        grad.addColorStop(0, highlightColor);
+        grad.addColorStop(0.28, highlightColor);
+        grad.addColorStop(0.62, bodyColor);
+        grad.addColorStop(0.9, knotColor);
+        grad.addColorStop(1, bodyColor);
       }
       octx.fillStyle = grad;
       octx.fill();
 
-      // Specular highlight
+      // Subtle inner translucent rim glow & bounced skylight
+      octx.save();
+      traceBalloonBody(1);
+      octx.clip();
+
+      const bounceGrad = octx.createRadialGradient(r * 0.32, r * 0.76, r * 0.08, r * 0.25, r * 0.68, r * 0.92);
+      bounceGrad.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+      bounceGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.08)');
+      bounceGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      octx.fillStyle = bounceGrad;
+      octx.fillRect(-r * 1.3, -r * 1.3, r * 2.6, r * 2.6);
+
+      // Rolled latex neck ring collar right above the knot
       octx.beginPath();
-      octx.ellipse(-r * 0.36, -r * 0.44, r * 0.16, r * 0.34, -0.45, 0, Math.PI * 2);
-      octx.fillStyle = 'rgba(255,255,255,0.52)';
+      octx.ellipse(0, r * 1.075, 9.5, 3.6, 0, 0, Math.PI * 2);
+      octx.fillStyle = knotColor;
+      octx.fill();
+      octx.beginPath();
+      octx.ellipse(0, r * 1.068, 7.2, 2.2, 0, 0, Math.PI * 2);
+      octx.fillStyle = 'rgba(255, 255, 255, 0.26)';
       octx.fill();
 
-      // Cute Kawaii Smiling Face
+      // Natural curved primary window sheen along upper-left contour
+      octx.beginPath();
+      octx.moveTo(-r * 0.24, -r * 0.86);
+      octx.bezierCurveTo(-r * 0.68, -r * 0.72, -r * 0.84, -r * 0.32, -r * 0.72, -r * 0.08);
+      octx.bezierCurveTo(-r * 0.64, -r * 0.03, -r * 0.56, -r * 0.09, -r * 0.57, -r * 0.2);
+      octx.bezierCurveTo(-r * 0.65, -r * 0.38, -r * 0.52, -r * 0.64, -r * 0.2, -r * 0.74);
+      octx.bezierCurveTo(-r * 0.12, -r * 0.77, -r * 0.14, -r * 0.88, -r * 0.24, -r * 0.86);
+      octx.closePath();
+      octx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+      octx.fill();
+
+      // Secondary crisp specular droplet
+      octx.beginPath();
+      octx.ellipse(-r * 0.64, r * 0.07, r * 0.055, r * 0.09, 0.24, 0, Math.PI * 2);
+      octx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+      octx.fill();
+
+      octx.restore();
+
+      // Subtle outer latex contour definition
+      traceBalloonBody(1);
+      octx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      octx.lineWidth = 1.6;
+      octx.stroke();
+
+      // Cute Kawaii Smiling Face scaled proportionally to r=112
+      const faceScale = r / 90;
+      octx.save();
+      octx.scale(faceScale, faceScale);
+
       const ink = '#3A2336';
       octx.strokeStyle = ink;
       octx.fillStyle = ink;
@@ -355,6 +426,7 @@ export const PartyCanvas2D = React.forwardRef<PartyCanvasHandle, PartyCanvas2DPr
         octx.arc(0, 5, 9, 0.1 * Math.PI, 0.9 * Math.PI);
         octx.stroke();
       }
+      octx.restore();
 
       cache.set(key, off);
       return off;
@@ -666,8 +738,8 @@ export const PartyCanvas2D = React.forwardRef<PartyCanvasHandle, PartyCanvas2DPr
           const sr = Math.min(sx, sy);
           const bottomSafe = nextVw < 640 ? 196 : 154;
           for (const b of sim.balloons) {
-            b.r = Math.max(22, Math.min(92, b.r * (0.5 + 0.5 * sr)));
-            b.stringLen = Math.min(82, Math.max(32, b.r * 0.85));
+            b.r = Math.max(28, Math.min(126, b.r * (0.5 + 0.5 * sr)));
+            b.stringLen = Math.min(118, Math.max(44, b.r * 0.96));
             b.anchorX = Math.max(b.r + 24, Math.min(nextVw - b.r - 24, b.anchorX * sx));
             b.anchorY = Math.max(110 + b.r, Math.min(nextVh - bottomSafe - b.r, b.anchorY * sy));
             b.x = Math.max(b.r + 16, Math.min(nextVw - b.r - 16, b.x * sx));
@@ -773,13 +845,13 @@ export const PartyCanvas2D = React.forwardRef<PartyCanvasHandle, PartyCanvas2DPr
               const dx = b.x - sim.pointer.x;
               const dy = b.y - sim.pointer.y;
               const dist = Math.hypot(dx, dy);
-              if (dist > 0.1 && dist < 115) {
-                targetX += (dx / dist) * ((115 - dist) / 115) * 28;
+              if (dist > 0.1 && dist < 145) {
+                targetX += (dx / dist) * ((145 - dist) / 145) * 32;
               }
             }
 
             targetX = Math.max(b.r + 16, Math.min(sim.vw - b.r - 16, targetX));
-            const clampedTargetY = Math.max(100 + b.r, Math.min(sim.vh - bottomSafe - b.r, targetY));
+            const clampedTargetY = Math.max(116 + b.r * 1.12, Math.min(sim.vh - bottomSafe - b.r, targetY));
 
             b.vx += (targetX - b.x) * b.springStiffness;
             b.vy += (clampedTargetY - b.y) * b.springStiffness;
@@ -891,25 +963,37 @@ export const PartyCanvas2D = React.forwardRef<PartyCanvasHandle, PartyCanvas2DPr
             ctx.save();
             ctx.translate(b.x, b.y);
             const wt = b.windTilt || 0;
-            ctx.rotate(b.tilt + wt + b.vx * 0.015);
-            const sway = wt * 185 + b.vx * 2.5;
+            ctx.rotate(b.tilt + wt + Math.max(-0.18, Math.min(0.18, b.vx * 0.015)));
+
+            // Organic swaying S-curve ribbon string anchored cleanly at the knot
+            const knotY = b.r * 1.19;
+            const sway = wt * 175 + b.vx * 2.8;
+            const curlWave = Math.sin(tSec * 2.2 + b.bobPhase) * 9;
             ctx.beginPath();
-            ctx.moveTo(0, b.r * 1.14);
-            ctx.quadraticCurveTo(
-              -sway * 0.65 + 7,
-              b.r * 1.14 + b.stringLen * 0.5,
-              -sway,
-              b.r * 1.14 + b.stringLen
+            ctx.moveTo(0, knotY);
+            ctx.bezierCurveTo(
+              -sway * 0.4 + curlWave * 0.85,
+              knotY + b.stringLen * 0.34,
+              -sway * 0.85 - curlWave * 0.7,
+              knotY + b.stringLen * 0.72,
+              -sway + curlWave * 0.35,
+              knotY + b.stringLen
             );
-            ctx.strokeStyle = b.isGolden ? 'rgba(242, 213, 147, 0.6)' : 'rgba(255, 255, 255, 0.36)';
-            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = b.isGolden ? 'rgba(214, 174, 88, 0.78)' : 'rgba(176, 164, 198, 0.65)';
+            ctx.lineWidth = Math.max(1.4, b.r * 0.022);
+            ctx.lineCap = 'round';
             ctx.stroke();
 
+            // Tiny soft air-pressure squish & stretch for buoyant latex feel
+            const squashX = 1 + Math.sin(tSec * 1.85 + b.bobPhase) * 0.014;
+            const squashY = 1 / squashX;
+            ctx.scale(squashX, squashY);
+
             const sprite = getBalloonSprite(b.colors, b.isGolden, b.faceVariant);
-            const sc = b.r / 90;
+            const sc = b.r / 112;
             const dw = sprite.width * sc;
             const dh = sprite.height * sc;
-            ctx.drawImage(sprite, -dw / 2, -sprite.height * 0.44 * sc, dw, dh);
+            ctx.drawImage(sprite, -dw / 2, -sprite.width * 0.51 * sc, dw, dh);
             ctx.restore();
           }
         }

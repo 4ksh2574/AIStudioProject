@@ -66,6 +66,7 @@ export default function App() {
     Boolean(initialUrlWish)
   );
   const [discoActive, setDiscoActive] = useState(false);
+  const [candleBlackout, setCandleBlackout] = useState<'none' | 'darkening' | 'handoff'>('none');
   const [toastMsg, setToastMsg] = useState('');
 
   const worldContainerRef = useRef<HTMLDivElement | null>(null);
@@ -73,6 +74,7 @@ export default function App() {
   const canvasRef = useRef<PartyCanvasHandle | null>(null);
   const blowEnergyRef = useRef<number>(0);
   const toastTimerRef = useRef<number>(0);
+  const blackoutTimerRef = useRef<number>(0);
   const konamiProgressRef = useRef<number>(0);
 
   const showToast = useCallback((msg: string) => {
@@ -157,9 +159,17 @@ export default function App() {
     if (stage !== 'STAGE_2_CAKE') {
       worldCtrlRef.current?.setDarknessFactor(0);
     }
+    if (stage !== 'STAGE_2_CAKE' && stage !== 'STAGE_3_PULLCORD') {
+      window.clearTimeout(blackoutTimerRef.current);
+      setCandleBlackout('none');
+    }
 
     SoundFX.setStageLevel(stage);
   }, [stage]);
+
+  useEffect(() => {
+    return () => window.clearTimeout(blackoutTimerRef.current);
+  }, []);
 
   // Spawn balloons when entering Stage 1
   useEffect(() => {
@@ -184,6 +194,20 @@ export default function App() {
     window.addEventListener('pointerdown', unlockAndPlay, { once: true });
     return () => window.removeEventListener('pointerdown', unlockAndPlay);
   }, [stage, wish.sound]);
+
+  // Support navigating directly via #w= hash links in an already-open tab
+  useEffect(() => {
+    const onHashChange = () => {
+      const hashWish = extractWishFromUrl(window.location.search, window.location.hash);
+      if (!hashWish) return;
+      setWish(hashWish);
+      setBalloonsLeft(hashWish.age);
+      setBalloonPreludeVisible(true);
+      setStage('STAGE_1_BALLOONS');
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   // Global pointer parallax tilt + raycast 3D crystals on open sky clicks
   useEffect(() => {
@@ -252,6 +276,8 @@ export default function App() {
 
   function handleResetToCreator() {
     window.clearTimeout(toastTimerRef.current);
+    window.clearTimeout(blackoutTimerRef.current);
+    setCandleBlackout('none');
     setToastMsg('');
     canvasRef.current?.clearStageEntities();
     worldCtrlRef.current?.setDarknessFactor(0);
@@ -409,7 +435,18 @@ export default function App() {
           onDarknessChange={(d) => worldCtrlRef.current?.setDarknessFactor(d)}
           onCandleSmoke={(x, y) => canvasRef.current?.spawnCandleSmoke(x, y)}
           onCandleEmbers={(x, y, tId) => canvasRef.current?.spawnCandleEmbers(x, y, tId)}
-          onAllCandlesOut={() => setStage(getNextStage('STAGE_2_CAKE', wish.games))}
+          onLastCandleBlown={() => {
+            window.clearTimeout(blackoutTimerRef.current);
+            setCandleBlackout('darkening');
+          }}
+          onAllCandlesOut={() => {
+            setCandleBlackout('handoff');
+            setStage(getNextStage('STAGE_2_CAKE', wish.games));
+            window.clearTimeout(blackoutTimerRef.current);
+            blackoutTimerRef.current = window.setTimeout(() => {
+              setCandleBlackout('none');
+            }, 420);
+          }}
         />
       ) : null}
 
@@ -481,6 +518,19 @@ export default function App() {
         discoActive={discoActive}
         onFireCannon={(side) => canvasRef.current?.fireCannon(side, wish.theme, wish.intensity)}
         onToggleDisco={() => toggleDiscoBall()}
+      />
+
+      {/* Whole-Screen Soft Gradual Darkening Curtain After Last Candle Blown */}
+      <div
+        id="whole-screen-blackout"
+        aria-hidden="true"
+        className={`whole-screen-blackout ${
+          candleBlackout === 'darkening'
+            ? 'is-darkening'
+            : candleBlackout === 'handoff'
+              ? 'is-handoff'
+              : ''
+        }`}
       />
     </div>
   );

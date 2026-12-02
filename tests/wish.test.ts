@@ -279,3 +279,53 @@ test('getThemeCssVariables and applyThemeCssVariables propagate every theme pale
   }
 });
 
+test('recipient photos validate safely, preserve round-trip encoding, and loop stack indices', () => {
+  assert.equal(WishCore.normalizePhotoSrc('javascript:alert(1)'), null);
+  assert.equal(WishCore.normalizePhotoSrc('data:image/svg+xml;base64,PHN2Zz4='), null);
+  assert.equal(WishCore.normalizePhotoSrc('https://example.com/photo.jpg'), 'https://example.com/photo.jpg');
+  assert.equal(
+    WishCore.normalizePhotoSrc('data:image/jpeg;base64,/9j/4AAQSkZJRg=='),
+    'data:image/jpeg;base64,/9j/4AAQSkZJRg=='
+  );
+  const crispPhoto = `data:image/webp;base64,${'A'.repeat(180000)}`;
+  assert.equal(WishCore.normalizePhotoSrc(crispPhoto), crispPhoto);
+  const oversizedPhoto = `data:image/jpeg;base64,${'A'.repeat(WishCore.MAX_PHOTO_DATA_URL_LENGTH + 100)}`;
+  assert.equal(WishCore.normalizePhotoSrc(oversizedPhoto), null);
+
+  const photos = [
+    'data:image/png;base64,iVBORw0KGgo=',
+    'https://cdn.example.org/p1.webp',
+    'javascript:evil()',
+    'https://cdn.example.org/p2.jpg',
+    'https://cdn.example.org/p3.jpg',
+    'https://cdn.example.org/p4.jpg',
+    'https://cdn.example.org/p5.jpg',
+    'https://cdn.example.org/p6-over-limit.jpg',
+  ];
+  const normalized = WishCore.normalizePhotos(photos);
+  assert.equal(normalized.length, WishCore.MAX_RECIPIENT_PHOTOS);
+  assert.ok(!normalized.some((p) => p.startsWith('javascript:')));
+
+  const encoded = WishCore.encodeWishPayload({
+    name: 'Aria',
+    age: 24,
+    theme: 'cotton-candy',
+    msg: 'Happy Birthday!',
+    from: 'Elena',
+    photos: ['data:image/png;base64,iVBORw0KGgo=', 'https://cdn.example.org/p2.jpg'],
+  });
+  const decoded = WishCore.extractWishFromUrl(`?w=${encoded}`, '');
+  assert.ok(decoded);
+  assert.deepEqual(decoded.photos, [
+    'data:image/png;base64,iVBORw0KGgo=',
+    'https://cdn.example.org/p2.jpg',
+  ]);
+
+  // Looping photo stack index progression
+  assert.equal(WishCore.getNextPhotoIndex(0, 1), 0);
+  assert.equal(WishCore.getNextPhotoIndex(0, 3), 1);
+  assert.equal(WishCore.getNextPhotoIndex(1, 3), 2);
+  assert.equal(WishCore.getNextPhotoIndex(2, 3), 0);
+});
+
+

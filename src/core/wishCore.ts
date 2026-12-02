@@ -33,6 +33,7 @@ export interface WishPayload {
   gift: GiftId;
   secret: string;
   games: boolean;
+  photos?: string[];
 }
 
 export interface ThemeSpec {
@@ -454,6 +455,40 @@ export function base64UrlToUtf8(b64Url: string): string {
   return new TextDecoder().decode(bytes);
 }
 
+export const MAX_RECIPIENT_PHOTOS = 6;
+export const MAX_PHOTO_DATA_URL_LENGTH = 360000;
+const SAFE_IMAGE_DATA_URI_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_HTTP_URL_RE = /^https?:\/\/[^\s"'<>]+$/i;
+
+export function normalizePhotoSrc(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_PHOTO_DATA_URL_LENGTH) return null;
+  if (SAFE_IMAGE_DATA_URI_RE.test(trimmed)) return trimmed;
+  if (SAFE_HTTP_URL_RE.test(trimmed)) return trimmed;
+  return null;
+}
+
+export function normalizePhotos(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const valid: string[] = [];
+  for (const item of raw) {
+    const clean = normalizePhotoSrc(item);
+    if (clean) {
+      valid.push(clean);
+      if (valid.length >= MAX_RECIPIENT_PHOTOS) break;
+    }
+  }
+  return valid;
+}
+
+export function getNextPhotoIndex(currentIndex: number, totalPhotos: number): number {
+  const total = Math.max(0, Math.floor(Number(totalPhotos) || 0));
+  if (total <= 1) return 0;
+  const current = ((Math.floor(Number(currentIndex) || 0) % total) + total) % total;
+  return (current + 1) % total;
+}
+
 export function normalizeWishPayload(raw: Record<string, unknown>): WishPayload | null {
   if (!raw || typeof raw !== 'object') return null;
   const name = String(raw.name || '').trim().slice(0, 48);
@@ -472,6 +507,7 @@ export function normalizeWishPayload(raw: Record<string, unknown>): WishPayload 
   const secretRaw = typeof raw.secret === 'string' ? raw.secret.trim().slice(0, 160) : '';
   const secret = secretRaw || DEFAULT_SECRET_GIFT;
   const games = typeof raw.games === 'boolean' ? raw.games : true;
+  const photos = normalizePhotos(raw.photos);
 
   return {
     name,
@@ -485,6 +521,7 @@ export function normalizeWishPayload(raw: Record<string, unknown>): WishPayload 
     gift,
     secret,
     games,
+    ...(photos.length > 0 ? { photos } : {}),
   };
 }
 
@@ -602,7 +639,7 @@ export interface BgTrackSpec {
 export const STAGE_BG_TRACKS: Record<StageId, BgTrackSpec> = {
   STAGE_0_CREATOR: {
     id: 'prelude',
-    label: 'Atelier Prelude',
+    label: 'Essential Prelude',
     chordMidi: [48, 55, 64],
     motifMidi: [60, 64, 67, 71],
     tempoBpm: 72,
@@ -977,8 +1014,9 @@ export function createBalloonFieldSpecs(
 
   const safeVw = Math.max(260, vw);
   const safeVh = Math.max(360, vh);
-  const topSafe = 110;
-  const bottomSafe = safeVw < 640 ? 196 : 154;
+  const isCompactViewport = safeVw < 640;
+  const topSafe = isCompactViewport ? 128 : 124;
+  const bottomSafe = isCompactViewport ? 196 : 154;
   const sideSafe = 24;
   const usableW = Math.max(220, safeVw - sideSafe * 2);
   const usableH = Math.max(220, safeVh - topSafe - bottomSafe);
@@ -997,9 +1035,10 @@ export function createBalloonFieldSpecs(
 
   const colorOffset = Math.floor(rng() * 4);
   const goldenIdx = count >= 2 ? Math.floor(rng() * count) : -1;
-  const idealR = Math.min(cellW, cellH) * 0.42;
-  const maxSafeR = Math.min(84, cellW * 0.44);
-  const baseR = Math.max(24, Math.min(maxSafeR, idealR));
+  const maxRadiusCap = isCompactViewport ? 88 : 122;
+  const idealR = Math.min(cellW * 0.56, cellH * 0.54);
+  const maxSafeR = Math.min(maxRadiusCap, Math.max(46, cellW * 0.58), usableW * 0.34, usableH * 0.34);
+  const baseR = Math.max(30, Math.min(maxSafeR, idealR));
 
   const specs: BalloonFieldSpec[] = [];
   for (let i = 0; i < count; i++) {
@@ -1007,8 +1046,8 @@ export function createBalloonFieldSpecs(
     const col = cellIdx % cols;
     const row = Math.floor(cellIdx / cols) % rows;
 
-    const sizeScale = 0.68 + rng() * 0.68;
-    const r = Math.max(22, Math.min(92, usableW * 0.36, usableH * 0.36, baseR * sizeScale));
+    const sizeScale = 0.74 + rng() * 0.68;
+    const r = Math.max(26, Math.min(maxRadiusCap, usableW * 0.34, usableH * 0.34, baseR * sizeScale));
     const floatSpeed = 0.55 + rng() * 1.3;
     const bobSpeed = (0.7 + rng() * 1.45) * (0.85 + floatSpeed * 0.18);
     const bobAmp = (8 + rng() * 13) * (0.8 + floatSpeed * 0.22);
@@ -1036,11 +1075,11 @@ export function createBalloonFieldSpecs(
       driftSpeed,
       driftPhase: rng() * Math.PI * 2,
       driftAmpX,
-      windFactor: (0.75 + rng() * 0.7) * (1.15 - (r / 92) * 0.35),
+      windFactor: (0.75 + rng() * 0.7) * (1.15 - (r / 126) * 0.35),
       springStiffness: 0.026 + floatSpeed * 0.018,
       springDamping: 0.83 + (1.85 - floatSpeed) * 0.032,
       tilt: (rng() - 0.5) * 0.2,
-      stringLen: Math.min(82, Math.max(32, r * (0.72 + rng() * 0.34))),
+      stringLen: Math.min(118, Math.max(44, r * (0.86 + rng() * 0.38))),
       colorIndex: (i + colorOffset + Math.floor(rng() * 3)) % 4,
       faceVariant,
       isGolden,
@@ -1081,6 +1120,8 @@ export const WishCore = {
   SOUNDS,
   INTENSITIES,
   GIFTS,
+  MAX_RECIPIENT_PHOTOS,
+  MAX_PHOTO_DATA_URL_LENGTH,
   getTheme,
   getWorld,
   getSoundSpec,
@@ -1091,6 +1132,10 @@ export const WishCore = {
   clampAge,
   getBalloonRenderCount,
   getOrdinal,
+  normalizePhotoSrc,
+  normalizePhotos,
+  getNextPhotoIndex,
+  normalizeWishPayload,
   encodeWishPayload,
   decodeWishPayload,
   extractWishFromUrl,

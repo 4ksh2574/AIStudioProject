@@ -715,6 +715,10 @@ html[data-light-world='true'] .balloon-prelude {
   perspective: 1600px;
 }
 
+.card-perspective.card-perspective-with-photos {
+  width: min(500px, 92vw);
+}
+
 .card-3d-wrap {
   position: relative;
   width: 100%;
@@ -838,3 +842,223 @@ html[data-light-world='true'] .balloon-prelude {
     opacity: 0;
   }
 }
+
+/* =========================================================
+   STAGE 4B: PLUSH TOY IDLE BREATHING & MICRO-ANIMATIONS
+   ========================================================= */
+.plush-idle-active .plush-ear-left {
+  transform-box: fill-box;
+  transform-origin: bottom right;
+  animation: plushEarSwayLeft 3.8s ease-in-out infinite;
+}
+
+.plush-idle-active .plush-ear-right {
+  transform-box: fill-box;
+  transform-origin: bottom left;
+  animation: plushEarSwayRight 3.8s ease-in-out 0.35s infinite;
+}
+
+.plush-idle-active .plush-accessory-sway {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: plushAccessorySway 3.1s ease-in-out infinite;
+}
+
+.plush-idle-active .plush-belly-breathe {
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: plushBellyBreathe 2.6s ease-in-out infinite;
+}
+
+.plush-idle-active .plush-cheek-pulse {
+  animation: plushCheekPulse 2.8s ease-in-out infinite;
+}
+
+.plush-idle-active .plush-shadow-breathe {
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: plushShadowBreathe 3.3s ease-in-out infinite;
+}
+
+@keyframes plushEarSwayLeft {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  45% {
+    transform: rotate(-3.2deg);
+  }
+  75% {
+    transform: rotate(1.6deg);
+  }
+}
+
+@keyframes plushEarSwayRight {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  45% {
+    transform: rotate(3.2deg);
+  }
+  75% {
+    transform: rotate(-1.6deg);
+  }
+}
+
+@keyframes plushAccessorySway {
+  0%,
+  100% {
+    transform: rotate(-2.4deg);
+  }
+  50% {
+    transform: rotate(2.6deg);
+  }
+}
+
+@keyframes plushBellyBreathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.036, 0.982);
+  }
+}
+
+@keyframes plushCheekPulse {
+  0%,
+  100% {
+    opacity: 0.56;
+  }
+  50% {
+    opacity: 0.78;
+  }
+}
+
+@keyframes plushShadowBreathe {
+  0%,
+  100% {
+    transform: scaleX(1.02);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scaleX(0.93);
+    opacity: 0.78;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plush-idle-active .plush-ear-left,
+  .plush-idle-active .plush-ear-right,
+  .plush-idle-active .plush-accessory-sway,
+  .plush-idle-active .plush-belly-breathe,
+  .plush-idle-active .plush-cheek-pulse,
+  .plush-idle-active .plush-shadow-breathe,
+  .ribbon-tag-chip,
+  .photo-liquid-sheen {
+    animation: none !important;
+  }
+
+  .photo-stack-card {
+    transition: none !important;
+  }
+
+  .whole-screen-blackout.is-darkening {
+    transition-duration: 0.35s !important;
+  }
+}
+
+.photo-stack-card {
+  transform: translate3d(var(--tx, 0px), var(--ty, 0px), 0) rotate(var(--rot, 0deg))
+    scale(var(--sc, 1));
+  transition:
+    transform 0.56s cubic-bezier(0.22, 1.18, 0.36, 1),
+    opacity 0.38s ease;
+  will-change: transform, opacity;
+}
+
+.photo-stack-card.is-peeling {
+  transition:
+    transform 0.22s cubic-bezier(0.32, 0.04, 0.22, 1),
+    opacity 0.22s ease;
+}
+
+.photo-stack-card.is-tucking {
+  transition:
+    transform 0.44s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.34s ease;
+}
+
+.photo-stack-btn:hover .photo-stack-card[data-stack-layer='0']:not(.is-peeling):not(.is-tucking) {
+  transform: translate3d(0px, -6px, 0) rotate(-0.8deg) scale(1.022);
+}
+
+.photo-stack-btn:hover .photo-stack-card[data-stack-layer='1']:not(.is-peeling):not(.is-tucking) {
+  transform: translate3d(20px, 9px, 0) rotate(7.5deg) scale(0.968);
+}
+
+.photo-stack-btn:hover .photo-stack-card[data-stack-layer='2']:not(.is-peeling):not(.is-tucking) {
+  transform: translate3d(-18px, 13px, 0) rotate(-7deg) scale(0.935);
+}
+
+.photo-stack-btn:active .photo-stack-card[data-stack-layer='0']:not(.is-peeling):not(.is-tucking) {
+  transform: translate3d(0px, -1px, 0) rotate(0deg) scale(0.975);
+}
+
+.photo-liquid-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.48) 48%,
+    rgba(255, 255, 255, 0.14) 56%,
+    transparent 78%
+  );
+  animation: photoLiquidSheen 0.72s var(--ease-out-expo) both;
+}
+
+@keyframes photoLiquidSheen {
+  0% {
+    transform: translateX(-115%);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(115%);
+    opacity: 0;
+  }
+}
+
+/* =========================================================
+   WHOLE-SCREEN SOFT GRADUAL DARKENING AFTER LAST CANDLE
+   ========================================================= */
+.whole-screen-blackout {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle at 50% 44%,
+    rgba(9, 10, 18, 0.94) 0%,
+    rgba(5, 6, 12, 0.98) 58%,
+    #04050a 100%
+  );
+  transition: opacity 0.38s ease-out;
+}
+
+.whole-screen-blackout.is-darkening {
+  opacity: 0.96;
+  transition: opacity 1.9s cubic-bezier(0.37, 0, 0.63, 1);
+}
+
+.whole-screen-blackout.is-handoff {
+  opacity: 0;
+  transition: opacity 0.4s ease-out;
+}
+
