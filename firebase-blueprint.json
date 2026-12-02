@@ -1,0 +1,134 @@
+{
+  "entities": {
+    "Wish": {
+      "title": "Wish",
+      "description": "A shareable multi-stage birthday wish configuration stored under an unguessable capability ID.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Recipient display name"
+        },
+        "age": {
+          "type": "integer",
+          "description": "Celebration age (1-99)"
+        },
+        "theme": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "enum": ["cotton-candy", "lavender-mint", "rose-gold", "emerald", "sapphire", "amber"]
+        },
+        "msg": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480,
+          "description": "Personal birthday card message"
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Sender name"
+        },
+        "world": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "enum": ["cloudland", "observatory", "rooftop", "sanctuary"]
+        },
+        "sound": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "enum": ["music-box", "piano", "synthwave", "orchestral"]
+        },
+        "intensity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "enum": ["gentle", "festive", "overdrive"]
+        },
+        "gift": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "enum": ["mochi-bunny", "pudding-bear", "berry-kitty", "cloud-puppy"]
+        },
+        "secret": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Secret scratch-off gift text"
+        },
+        "games": {
+          "type": "boolean",
+          "description": "Whether interactive party mini-games are enabled"
+        },
+        "photoCount": {
+          "type": "integer",
+          "description": "Number of attached recipient photo documents (0-6)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the wish was created"
+        }
+      },
+      "required": [
+        "name",
+        "age",
+        "theme",
+        "msg",
+        "from",
+        "world",
+        "sound",
+        "intensity",
+        "gift",
+        "secret",
+        "games",
+        "photoCount",
+        "createdAt"
+      ]
+    },
+    "WishPhoto": {
+      "title": "WishPhoto",
+      "description": "An individual recipient photo attached to a birthday wish, stored in a subcollection to keep documents well under the 1 MiB Firestore limit.",
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "description": "Zero-based photo order index (0-5)"
+        },
+        "src": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 360000,
+          "description": "Validated image data URI or https/http URL"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the photo was stored"
+        }
+      },
+      "required": ["index", "src", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/wishes/{wishId}": {
+      "schema": {
+        "$ref": "#/entities/Wish"
+      },
+      "description": "Shared birthday wish configurations keyed by unguessable random IDs."
+    },
+    "/wishes/{wishId}/photos/{photoIdx}": {
+      "schema": {
+        "$ref": "#/entities/WishPhoto"
+      },
+      "description": "Ordered recipient photo documents (0..5) belonging to a shared birthday wish."
+    }
+  }
+}

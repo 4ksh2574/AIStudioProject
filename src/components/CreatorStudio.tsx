@@ -20,6 +20,7 @@ import {
   encodeWishPayload,
   normalizePhotoSrc,
 } from '../core/wishCore';
+import { saveWishToFirestore } from '../services/wishStorage';
 import { KawaiiCompanion, KawaiiSticker } from './CuteMascots';
 import { PlushGiftCharacter } from './PlushGiftCharacter';
 
@@ -112,7 +113,8 @@ async function compressImageFile(file: File, maxDim = 1080, quality = 0.9): Prom
       tryEncode(maxDim, quality) ??
       tryEncode(maxDim, Math.max(0.8, quality - 0.08)) ??
       tryEncode(820, 0.8) ??
-      tryEncode(640, 0.74)
+      tryEncode(640, 0.74) ??
+      tryEncode(480, 0.68)
     );
   } catch {
     return null;
@@ -155,6 +157,7 @@ export const CreatorStudio: React.FC<CreatorStudioProps> = ({
 
   const [error, setError] = useState('');
   const [shareUrl, setShareUrl] = useState('');
+  const [isSavingLink, setIsSavingLink] = useState(false);
   const [auditioning, setAuditioning] = useState<SoundId | null>(null);
 
   const parsedAge = clampAge(ageInput);
@@ -175,6 +178,7 @@ export const CreatorStudio: React.FC<CreatorStudioProps> = ({
 
   function updatePhotos(nextPhotos: string[]) {
     setPhotos(nextPhotos);
+    setShareUrl('');
     syncDraft({ photos: nextPhotos.length > 0 ? nextPhotos : undefined });
   }
 
@@ -292,16 +296,35 @@ export const CreatorStudio: React.FC<CreatorStudioProps> = ({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (isSavingLink) return;
     SoundFX.unlock();
     const built = buildValidWish();
     if (!built) return;
     onWishChange(built);
-    const encoded = encodeWishPayload(built);
-    const separator = encoded.length > 1800 ? '#w=' : '?w=';
-    const url = `${window.location.origin}${window.location.pathname}${separator}${encoded}`;
-    setShareUrl(url);
-    const copied = await copyShareText(url);
-    onShowToast(copied ? 'Shareable link copied to clipboard' : 'Shareable link ready below');
+
+    setIsSavingLink(true);
+    setError('');
+    try {
+      const wishId = await saveWishToFirestore(built);
+      const url = `${window.location.origin}${window.location.pathname}?id=${wishId}`;
+      setShareUrl(url);
+      const copied = await copyShareText(url);
+      onShowToast(copied ? 'Shareable link copied to clipboard' : 'Shareable link ready below');
+    } catch {
+      const encoded = encodeWishPayload(built);
+      if (encoded.length <= 1800) {
+        const fallbackUrl = `${window.location.origin}${window.location.pathname}?w=${encoded}`;
+        setShareUrl(fallbackUrl);
+        const copied = await copyShareText(fallbackUrl);
+        onShowToast(copied ? 'Shareable link copied to clipboard' : 'Shareable link ready below');
+      } else {
+        setError(
+          'Could not save your wish with photos right now. Please check your connection and try again.'
+        );
+      }
+    } finally {
+      setIsSavingLink(false);
+    }
   }
 
   function handleLaunchClick() {
@@ -827,10 +850,11 @@ export const CreatorStudio: React.FC<CreatorStudioProps> = ({
               <button
                 type="submit"
                 id="btn-create-link"
-                className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent-deep)] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_var(--accent-glow)] transition-transform hover:brightness-105 active:scale-[0.99] whitespace-nowrap"
+                disabled={isSavingLink}
+                className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent-deep)] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_var(--accent-glow)] transition-transform hover:brightness-105 active:scale-[0.99] disabled:cursor-wait disabled:opacity-75 whitespace-nowrap"
               >
                 <Copy className="h-4 w-4" />
-                Create & Copy Shareable Link
+                {isSavingLink ? 'Creating Shareable Link...' : 'Create & Copy Shareable Link'}
               </button>
 
               <button

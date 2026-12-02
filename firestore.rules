@@ -1,0 +1,92 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper primitives
+    function isValidWishId(id) {
+      return id is string && id.size() >= 10 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPhotoIdx(idx) {
+      return idx in ['0', '1', '2', '3', '4', '5'];
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isValidWish(data) {
+      return data.keys().hasAll([
+        'name', 'age', 'theme', 'msg', 'from',
+        'world', 'sound', 'intensity', 'gift', 'secret',
+        'games', 'photoCount', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'name', 'age', 'theme', 'msg', 'from',
+        'world', 'sound', 'intensity', 'gift', 'secret',
+        'games', 'photoCount', 'createdAt'
+      ])
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 48
+      && data.age is int && data.age >= 1 && data.age <= 99
+      && data.theme is string && data.theme in ['cotton-candy', 'lavender-mint', 'rose-gold', 'emerald', 'sapphire', 'amber']
+      && data.msg is string && data.msg.size() >= 1 && data.msg.size() <= 480
+      && data.from is string && data.from.size() >= 1 && data.from.size() <= 48
+      && data.world is string && data.world in ['cloudland', 'observatory', 'rooftop', 'sanctuary']
+      && data.sound is string && data.sound in ['music-box', 'piano', 'synthwave', 'orchestral']
+      && data.intensity is string && data.intensity in ['gentle', 'festive', 'overdrive']
+      && data.gift is string && data.gift in ['mochi-bunny', 'pudding-bear', 'berry-kitty', 'cloud-puppy']
+      && data.secret is string && data.secret.size() >= 1 && data.secret.size() <= 160
+      && data.games is bool
+      && data.photoCount is int && data.photoCount >= 0 && data.photoCount <= 6
+      && data.createdAt is timestamp
+      && data.createdAt == request.time;
+    }
+
+    function isValidWishPhoto(data, photoIdx) {
+      return data.keys().hasAll(['index', 'src', 'createdAt'])
+      && data.keys().hasOnly(['index', 'src', 'createdAt'])
+      && data.index is int && data.index >= 0 && data.index <= 5
+      && string(data.index) == photoIdx
+      && data.src is string && data.src.size() >= 10 && data.src.size() <= 360000
+      && (
+        data.src.matches('^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$')
+        || data.src.matches('^https?://[^\\s"\'<>]+$')
+      )
+      && data.createdAt is timestamp
+      && data.createdAt == request.time;
+    }
+
+    // Connection check document used on boot
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Shared wishes (capability-URL access: direct get only, no collection listing, immutable)
+    match /wishes/{wishId} {
+      allow get: if isValidWishId(wishId);
+      allow list: if false;
+      allow create: if isValidWishId(wishId) && isValidWish(incoming());
+      allow update, delete: if false;
+
+      match /photos/{photoIdx} {
+        allow get: if isValidWishId(wishId)
+          && isValidPhotoIdx(photoIdx)
+          && exists(/databases/$(database)/documents/wishes/$(wishId));
+        allow list: if false;
+        allow create: if isValidWishId(wishId)
+          && isValidPhotoIdx(photoIdx)
+          && isValidWishPhoto(incoming(), photoIdx)
+          && (
+            exists(/databases/$(database)/documents/wishes/$(wishId))
+            || existsAfter(/databases/$(database)/documents/wishes/$(wishId))
+          );
+        allow update, delete: if false;
+      }
+    }
+  }
+}

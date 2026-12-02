@@ -328,4 +328,29 @@ test('recipient photos validate safely, preserve round-trip encoding, and loop s
   assert.equal(WishCore.getNextPhotoIndex(2, 3), 0);
 });
 
+test('wish ID generation and URL extraction support short ?id= share links safely', () => {
+  const ids = new Set<string>();
+  for (let i = 0; i < 20; i++) {
+    const id = WishCore.generateWishId();
+    assert.equal(WishCore.isValidWishId(id), true);
+    ids.add(id);
+  }
+  assert.equal(ids.size, 20);
+
+  assert.equal(WishCore.isValidWishId('short'), false);
+  assert.equal(WishCore.isValidWishId('bad$id_12345'), false);
+  assert.equal(WishCore.isValidWishId('w_abcDEF1234567890'), true);
+
+  assert.equal(WishCore.extractWishIdFromUrl('?id=w_abcDEF1234567890', ''), 'w_abcDEF1234567890');
+  assert.equal(WishCore.extractWishIdFromUrl('', '#id=w_abcDEF1234567890'), 'w_abcDEF1234567890');
+  assert.equal(WishCore.extractWishIdFromUrl('?id=bad', ''), null);
+  assert.equal(WishCore.extractWishIdFromUrl('', ''), null);
+
+  assert.equal(
+    WishCore.normalizePhotoSrc('DATA:IMAGE/PNG;base64,iVBORw0KGgo='),
+    'data:image/png;base64,iVBORw0KGgo='
+  );
+});
+
+
 

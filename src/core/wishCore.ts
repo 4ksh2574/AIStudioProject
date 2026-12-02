@@ -463,8 +463,11 @@ const SAFE_HTTP_URL_RE = /^https?:\/\/[^\s"'<>]+$/i;
 export function normalizePhotoSrc(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > MAX_PHOTO_DATA_URL_LENGTH) return null;
-  if (SAFE_IMAGE_DATA_URI_RE.test(trimmed)) return trimmed;
+  if (trimmed.length < 10 || trimmed.length > MAX_PHOTO_DATA_URL_LENGTH) return null;
+  const dataUriMatch = trimmed.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)$/i);
+  if (dataUriMatch) {
+    return `data:image/${dataUriMatch[1].toLowerCase()};base64,${dataUriMatch[2]}`;
+  }
   if (SAFE_HTTP_URL_RE.test(trimmed)) return trimmed;
   return null;
 }
@@ -543,6 +546,53 @@ export function decodeWishPayload(encoded: string): WishPayload | null {
   } catch {
     return null;
   }
+}
+
+export const WISH_ID_RE = /^[a-zA-Z0-9_-]{10,64}$/;
+
+export function isValidWishId(id: unknown): id is string {
+  return typeof id === 'string' && WISH_ID_RE.test(id);
+}
+
+export function generateWishId(): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
+  const len = 18;
+  let out = 'w_';
+  const bytes = new Uint8Array(len);
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < len; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  for (let i = 0; i < len; i++) {
+    out += alphabet[bytes[i] % alphabet.length];
+  }
+  return out;
+}
+
+export function extractWishIdFromUrl(searchStr: string, hashStr: string): string | null {
+  try {
+    const params = new URLSearchParams(searchStr || '');
+    const idParam = params.get('id')?.trim();
+    if (isValidWishId(idParam)) return idParam;
+
+    if (hashStr) {
+      const cleanHash = hashStr.replace(/^#/, '');
+      if (cleanHash.startsWith('id=')) {
+        const raw = cleanHash.slice(3).trim();
+        if (isValidWishId(raw)) return raw;
+      } else {
+        const hashParams = new URLSearchParams(cleanHash);
+        const hId = hashParams.get('id')?.trim();
+        if (isValidWishId(hId)) return hId;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 export function extractWishFromUrl(searchStr: string, hashStr: string): WishPayload | null {
@@ -1138,6 +1188,9 @@ export const WishCore = {
   normalizeWishPayload,
   encodeWishPayload,
   decodeWishPayload,
+  isValidWishId,
+  generateWishId,
+  extractWishIdFromUrl,
   extractWishFromUrl,
   stepSpring,
   computePullTension,

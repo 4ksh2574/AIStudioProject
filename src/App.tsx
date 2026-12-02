@@ -17,9 +17,11 @@ import {
   WishPayload,
   applyThemeCssVariables,
   extractWishFromUrl,
+  extractWishIdFromUrl,
   getNextStage,
   getWorld,
 } from './core/wishCore';
+import { loadWishFromFirestore } from './services/wishStorage';
 import { WorldController, mountCelebrationWorld3D } from './webgl/CelebrationWorld3D';
 
 const DEFAULT_WISH: WishPayload = {
@@ -54,11 +56,21 @@ export default function App() {
     typeof window !== 'undefined'
       ? extractWishFromUrl(window.location.search, window.location.hash)
       : null;
+  const initialUrlWishId =
+    typeof window !== 'undefined' && !initialUrlWish
+      ? extractWishIdFromUrl(window.location.search, window.location.hash)
+      : null;
 
   const [wish, setWish] = useState<WishPayload>(initialUrlWish ?? DEFAULT_WISH);
   const [stage, setStage] = useState<StageId>(
     initialUrlWish ? 'STAGE_1_BALLOONS' : 'STAGE_0_CREATOR'
   );
+  const [loadingWishId, setLoadingWishId] = useState<string | null>(initialUrlWishId);
+  const [wishLoadStatus, setWishLoadStatus] = useState<'idle' | 'loading' | 'error'>(
+    initialUrlWishId ? 'loading' : 'idle'
+  );
+  const [wishLoadError, setWishLoadError] = useState('');
+  const [wishRetryNonce, setWishRetryNonce] = useState(0);
   const [balloonsLeft, setBalloonsLeft] = useState<number>(
     (initialUrlWish ?? DEFAULT_WISH).age
   );
@@ -195,18 +207,66 @@ export default function App() {
     return () => window.removeEventListener('pointerdown', unlockAndPlay);
   }, [stage, wish.sound]);
 
-  // Support navigating directly via #w= hash links in an already-open tab
+  // Load wish from Firestore when opened via ?id= link
   useEffect(() => {
-    const onHashChange = () => {
-      const hashWish = extractWishFromUrl(window.location.search, window.location.hash);
-      if (!hashWish) return;
-      setWish(hashWish);
-      setBalloonsLeft(hashWish.age);
-      setBalloonPreludeVisible(true);
-      setStage('STAGE_1_BALLOONS');
+    if (!loadingWishId) return;
+    let cancelled = false;
+    setWishLoadStatus('loading');
+    setWishLoadError('');
+
+    loadWishFromFirestore(loadingWishId)
+      .then((loaded) => {
+        if (cancelled) return;
+        if (!loaded) {
+          setWishLoadStatus('error');
+          setWishLoadError('We couldn’t find this birthday wish link. It may be invalid or expired.');
+          return;
+        }
+        setWish(loaded);
+        setBalloonsLeft(loaded.age);
+        setBalloonPreludeVisible(true);
+        setWishLoadStatus('idle');
+        setStage('STAGE_1_BALLOONS');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setWishLoadStatus('error');
+        setWishLoadError(
+          'We couldn’t open this birthday wish right now. Please check your connection and try again.'
+        );
+      });
+
+    return () => {
+      cancelled = true;
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [loadingWishId, wishRetryNonce]);
+
+  // Support navigating directly via ?id=, ?w=, or #w= links in an already-open tab
+  useEffect(() => {
+    const syncFromUrl = () => {
+      const hashWish = extractWishFromUrl(window.location.search, window.location.hash);
+      if (hashWish) {
+        setLoadingWishId(null);
+        setWishLoadStatus('idle');
+        setWishLoadError('');
+        setWish(hashWish);
+        setBalloonsLeft(hashWish.age);
+        setBalloonPreludeVisible(true);
+        setStage('STAGE_1_BALLOONS');
+        return;
+      }
+      const nextId = extractWishIdFromUrl(window.location.search, window.location.hash);
+      if (nextId) {
+        setLoadingWishId(nextId);
+        setWishRetryNonce((n) => n + 1);
+      }
+    };
+    window.addEventListener('hashchange', syncFromUrl);
+    window.addEventListener('popstate', syncFromUrl);
+    return () => {
+      window.removeEventListener('hashchange', syncFromUrl);
+      window.removeEventListener('popstate', syncFromUrl);
+    };
   }, []);
 
   // Global pointer parallax tilt + raycast 3D crystals on open sky clicks
@@ -279,6 +339,9 @@ export default function App() {
     window.clearTimeout(blackoutTimerRef.current);
     setCandleBlackout('none');
     setToastMsg('');
+    setLoadingWishId(null);
+    setWishLoadStatus('idle');
+    setWishLoadError('');
     canvasRef.current?.clearStageEntities();
     worldCtrlRef.current?.setDarknessFactor(0);
     if (discoActive) {
@@ -335,8 +398,65 @@ export default function App() {
         {toastMsg}
       </div>
 
+      {/* Shared Wish Loading / Error Overlay */}
+      {wishLoadStatus === 'loading' ? (
+        <section
+          id="stage-loading-wish"
+          className="relative z-30 flex min-h-dvh w-full items-center justify-center px-6"
+          aria-label="Loading birthday wish"
+        >
+          <div className="w-full max-w-md rounded-2xl border-2 border-[var(--accent-trim)] bg-[#fffaf8]/95 p-7 text-center text-[#342231] shadow-[0_20px_48px_rgba(116,74,104,0.2)]">
+            <KawaiiCompanion
+              variant="bunny"
+              mood="cheering"
+              message="Unwrapping your birthday surprise..."
+              size="sm"
+              isLightWorld
+              className="mx-auto mb-4"
+            />
+            <h1 className="font-display text-xl font-semibold">Opening your birthday wish</h1>
+            <p className="mt-2 text-sm text-[#6b5064]">
+              Gathering your balloons, music, and photos...
+            </p>
+          </div>
+        </section>
+      ) : null}
+
+      {wishLoadStatus === 'error' ? (
+        <section
+          id="stage-load-error"
+          className="relative z-30 flex min-h-dvh w-full items-center justify-center px-6"
+          aria-label="Could not open birthday wish"
+        >
+          <div className="w-full max-w-md rounded-2xl border-2 border-[var(--accent-trim)] bg-[#fffaf8]/95 p-7 text-center text-[#342231] shadow-[0_20px_48px_rgba(116,74,104,0.2)]">
+            <h1 className="font-display text-xl font-semibold">Birthday link unavailable</h1>
+            <p className="mt-2 text-sm text-[#6b5064]">{wishLoadError}</p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+              {loadingWishId ? (
+                <button
+                  type="button"
+                  id="btn-retry-load-wish"
+                  onClick={() => setWishRetryNonce((n) => n + 1)}
+                  className="cursor-pointer rounded-xl bg-[var(--accent-deep)] px-4 py-2 text-xs font-semibold text-white"
+                >
+                  Try Again
+                </button>
+              ) : null}
+              <button
+                type="button"
+                id="btn-error-go-creator"
+                onClick={handleResetToCreator}
+                className="cursor-pointer rounded-xl border border-[var(--accent-trim)] bg-[var(--accent-soft)] px-4 py-2 text-xs font-semibold text-[#342231]"
+              >
+                Create Your Own Wish
+              </button>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       {/* STAGE 0: Expanded Creator Studio */}
-      {stage === 'STAGE_0_CREATOR' ? (
+      {stage === 'STAGE_0_CREATOR' && wishLoadStatus === 'idle' ? (
         <CreatorStudio
           wish={wish}
           onWishChange={setWish}
